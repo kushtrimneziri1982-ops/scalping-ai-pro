@@ -9,7 +9,7 @@ export async function get(path,params={},ttl=0){
  if(pending.has(url))return pending.get(url);
  if(Date.now()<pauseUntil)throw Error('Binance rate limit; në pritje');
  const work=(async()=>{
-  const r=await fetch(url,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'ScalpingAI/0.1'}});
+  const r=await fetch(url,{signal:AbortSignal.timeout(12000),headers:{'User-Agent':'ScalpingAI/0.2.1'}});
   if(!r.ok){if([418,429].includes(r.status))pauseUntil=Date.now()+Math.max(60000,(Number(r.headers.get('retry-after'))||0)*1000);throw Error('Binance HTTP '+r.status)}
   const data=await r.json();if(ttl)cache.set(url,{at:Date.now(),data});return data;
  })();pending.set(url,work);
@@ -27,15 +27,59 @@ export async function account(){
  const a=await r.json(),asset=a.assets?.find(x=>x.asset==='USDT');return {status:'CONNECTED_READ_ONLY',balance:asset?.walletBalance??null,available:asset?.availableBalance??null,unrealized:asset?.unrealizedProfit??null,positions:(a.positions||[]).filter(p=>Number(p.positionAmt)!==0).map(p=>({symbol:p.symbol,amount:p.positionAmt,side:p.positionSide,unrealized:p.unrealizedProfit}))};
  }catch{return {status:'ERROR',message:'Lidhja private nuk u verifikua'}}
 }
+// Price quotes run independently of the slower multi-timeframe analysis.
+export const QUOTE_INTERVAL_MS=2000;
+export const QUOTE_FRESH_MS=15000;
+let priceFeed={quotes:new Map(),updatedAt:null,error:null},priceBusy=false;
+let marketCatalog={markets:[],updatedAt:null};
+export async function refreshMarketCatalog(fetcher=get,clock=Date.now){
+ const [info,tickers]=await Promise.all([fetcher('/fapi/v1/exchangeInfo',{},3600000),fetcher('/fapi/v1/ticker/24hr',{},15000)]);
+ if(!Array.isArray(info?.symbols)||!Array.isArray(tickers))throw Error('Lista e tregut mungon');
+ const allowed=new Set(info.symbols.filter(s=>s.status==='TRADING'&&s.contractType==='PERPETUAL'&&s.quoteAsset==='USDT').map(s=>s.symbol));
+ const markets=tickers.filter(t=>allowed.has(t.symbol)&&Number(t.lastPrice)>0&&Number.isFinite(Number(t.quoteVolume)))
+ .sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume))
+ .map(t=>({symbol:t.symbol,price:+t.lastPrice,change:Number.isFinite(Number(t.priceChangePercent))?+t.priceChangePercent:null,volume:+t.quoteVolume}));
+ if(!markets.length)throw Error('Lista Futures bosh');
+ marketCatalog={markets,updatedAt:clock()};
+ return markets;
+}
+export async function refreshPrices(fetcher=get,clock=Date.now){
+ if(priceBusy)return;priceBusy=true;
+ try{
+  // One bulk ticker request; no requests per subscriber and no signed API.
+  const rows=await fetcher('/fapi/v2/ticker/price',{},0),now=clock();
+  if(!Array.isArray(rows)||!rows.length)throw Error('Burimi i çmimeve nuk ktheu të dhëna');
+  const quotes=new Map();
+  for(const row of rows){
+   const price=Number(row.price),time=Number(row.time);
+   if(typeof row.symbol==='string'&&Number.isFinite(price)&&price>0&&Number.isFinite(time)&&time>0&&time<=now+5000)quotes.set(row.symbol,{price,time});
+  }
+  if(!quotes.size)throw Error('Asnjë çmim i vlefshëm');
+  priceFeed={quotes,updatedAt:now,error:null};
+ }catch(e){priceFeed={...priceFeed,error:e.message||'Çmimet nuk u morën'}}
+ finally{priceBusy=false}
+}
+export function priceSnapshot(now=Date.now()){
+ const cacheFresh=priceFeed.updatedAt!==null&&now-priceFeed.updatedAt<=QUOTE_FRESH_MS;
+ // A recent download is not enough: each instrument needs its own recent exchange timestamp.
+ const markets=marketCatalog.markets.slice(0,30).map(m=>{
+  const q=priceFeed.quotes.get(m.symbol);
+  const quoteFresh=Boolean(cacheFresh&&q&&q.time<=now+5000&&now-q.time<=QUOTE_FRESH_MS);
+  return {symbol:m.symbol,price:quoteFresh?q.price:null,quoteTime:q?.time??null,quoteFresh,
+    change:marketCatalog.updatedAt!==null&&now-marketCatalog.updatedAt<=300000?m.change:null,
+    volume:marketCatalog.updatedAt!==null&&now-marketCatalog.updatedAt<=300000?m.volume:null};
+ });
+ let status='STARTING';
+ if(priceFeed.updatedAt!==null||priceFeed.error)status=cacheFresh&&markets.some(m=>m.quoteFresh)?(priceFeed.error||markets.some(m=>!m.quoteFresh)?'PARTIAL':'LIVE'):priceFeed.updatedAt!==null?'STALE':'UNAVAILABLE';
+ return {status,updatedAt:priceFeed.updatedAt,metadataUpdatedAt:marketCatalog.updatedAt,error:priceFeed.error,markets};
+}
 let state={status:'STARTING',updatedAt:null,markets:[],signals:[],error:null};
 let busy=false;
 export const snapshot=()=>state;
 export async function scan(){
  if(busy)return;busy=true;
  try{
- const [info,tickers]=await Promise.all([get('/fapi/v1/exchangeInfo',{},3600000),get('/fapi/v1/ticker/24hr',{},15000)]);
- const allowed=new Set(info.symbols.filter(s=>s.status==='TRADING'&&s.contractType==='PERPETUAL'&&s.quoteAsset==='USDT').map(s=>s.symbol));
- const markets=tickers.filter(t=>allowed.has(t.symbol)&&Number(t.lastPrice)>0).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).map(t=>({symbol:t.symbol,price:+t.lastPrice,change:+t.priceChangePercent,volume:+t.quoteVolume}));
+ const markets=await refreshMarketCatalog();
  const limit=Math.max(1,Math.min(20,Number(process.env.SCAN_LIMIT)||8));
  const signals=[];
  for(const market of markets.slice(0,limit)){
