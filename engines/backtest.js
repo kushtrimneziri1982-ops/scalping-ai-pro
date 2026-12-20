@@ -6,12 +6,17 @@ const M=60000,H=60*M,D=24*H,WARM=230*H;
 export const STRATEGIES=[
  {id:'smc',name:'Smart Money + Trend',sl:1.5,tp:3},
  {id:'breakout',name:'Breakout + Volum',sl:1.5,tp:3},
- {id:'reversion',name:'Mean Reversion',sl:1.25,tp:2.5}
+ {id:'reversion',name:'Mean Reversion',sl:1.25,tp:2.5},
+ {id:'pullback_v4',name:'V4 · Trend Pullback',sl:1.5,tp:4,dynamic:true,hold:120},
+ {id:'retest_v4',name:'V4 · Breakout Retest',sl:1.5,tp:4,dynamic:true,hold:120},
+ {id:'range_v4',name:'V4 · Range Reversal',sl:1.25,tp:3.5,dynamic:true,hold:90}
 ];
 export function validateBacktest(x={}){
  const symbol=String(x.symbol??'DOGEUSDT').trim().toUpperCase();
  if(!/^[A-Z0-9]{2,24}USDT$/.test(symbol))throw Error('Çifti Futures nuk është i vlefshëm');
- const out={symbol,days:Number(x.days??7),capital:Number(x.capital??100),notional:Number(x.notional??10),feePct:Number(x.feePct??.05),slippagePct:Number(x.slippagePct??.1)};
+ const endDate=String(x.endDate??'').trim();
+ if(endDate&&(!/^\d{4}-\d{2}-\d{2}$/.test(endDate)||!Number.isFinite(Date.parse(endDate+'T00:00:00Z'))||new Date(endDate+'T00:00:00Z').toISOString().slice(0,10)!==endDate||Date.parse(endDate+'T00:00:00Z')>Date.now()||Date.parse(endDate+'T00:00:00Z')<Date.now()-366*D))throw Error('Data e fundit duhet të jetë datë UTC e vlefshme brenda 365 ditëve të fundit');
+ const out={symbol,endDate,days:Number(x.days??7),capital:Number(x.capital??100),notional:Number(x.notional??10),feePct:Number(x.feePct??.05),slippagePct:Number(x.slippagePct??.1)};
  if(![7,14,30].includes(out.days)||!Number.isFinite(out.capital)||out.capital<10||out.capital>100000||!Number.isFinite(out.notional)||out.notional<1||out.notional>out.capital||!Number.isFinite(out.feePct)||out.feePct<0||out.feePct>.2||!Number.isFinite(out.slippagePct)||out.slippagePct<0||out.slippagePct>1)throw Error('Kontrollo periudhën, kapitalin, shumën dhe kostot');
  return out;
 }
@@ -44,8 +49,28 @@ function direction(id,f,q,h){
  if(id==='reversion')return h.regime!=='Trend'&&f.sweep===1&&f.rsi<=35&&f.patternDirection===1?1:h.regime!=='Trend'&&f.sweep===-1&&f.rsi>=65&&f.patternDirection===-1?-1:0;
  return 0;
 }
-export async function buildSignals(rows,start,end,progress=()=>{}){
- const grouped=[5,15,60].map(n=>aggregate(rows,n)),pointers=[0,0,0],memo=[null,null,null],out=new Map();
+// Fixed experimental entry hypotheses, not optimized on the November/December samples.
+export function variantDirections(f,q,h,c,breakout,opts){
+ const out={pullback_v4:0,retest_v4:0,range_v4:0};
+ if(!f||!q||!h||!c||!(f.atr>0)||!(f.price>0)||f.delta===null)return out;
+ // Look for movement relative to costs, and skip unusually volatile bars.
+ const vol=f.atr/f.price,roundTrip=2*(opts.feePct+opts.slippagePct)/100;
+ if(vol<Math.max(.0007,roundTrip/3)||vol>.02||c.h-c.l>3*f.atr)return out;
+ const direction=Math.sign(h.e21-h.e50);
+ const trend=h.regime==='Trend'&&Math.sign(h.price-h.e50)===direction&&Math.sign(q.e21-q.e50)===direction&&Math.sign(q.technical)===direction;
+ const body=(c.c-c.o)*direction,closeNear=direction>0?(c.h-c.c):(c.c-c.l);
+ const touches=direction>0?c.l<=f.e21+.25*f.atr:c.h>=f.e21-.25*f.atr;
+ if(trend&&touches&&(c.c-f.e21)*direction>=0&&(c.c-q.e50)*direction>0&&body>0&&closeNear<=.5*f.atr&&Math.abs(c.c-f.e21)<=1.25*f.atr&&f.delta*direction>=0&&f.rsi>=40&&f.rsi<=65)out.pullback_v4=direction;
+ if(trend&&breakout&&breakout.side===direction){
+  const level=breakout.level,retest=direction>0?c.l<=level+.25*f.atr&&c.l>=level-f.atr:c.h>=level-.25*f.atr&&c.h<=level+f.atr;
+  if(retest&&(c.c-level)*direction>0&&Math.abs(c.c-level)<=1.25*f.atr&&body>0&&f.delta*direction>=0)out.retest_v4=direction;
+ }
+ const side=f.sweep;
+ if(h.regime!=='Trend'&&q.regime!=='Trend'&&side&&((side===1&&f.rsi<=42)||(side===-1&&f.rsi>=58))&&(c.c-c.o)*side>0&&(f.patternDirection===side||f.delta*side>=0)&&Math.abs(c.c-f.e21)<=3*f.atr)out.range_v4=side;
+ return out;
+}
+export async function buildSignals(rows,start,end,progress=()=>{},opts={feePct:.05,slippagePct:.1}){
+ const grouped=[5,15,60].map(n=>aggregate(rows,n)),pointers=[0,0,0],memo=[null,null,null],out=new Map();let breakout=null;
  for(let k=0;k<grouped[0].length;k++){
   const f=grouped[0][k],at=f.t+1;
   if(at<=start||at>=end)continue;
@@ -55,8 +80,12 @@ export async function buildSignals(rows,start,end,progress=()=>{}){
    if(p!==pointers[j]){pointers[j]=p;memo[j]=frame(a.slice(Math.max(0,p-220),p))}
   }
   const a=memo[0];if(!a||!memo[1]||!memo[2])throw Error('Historiku i indikatorëve nuk mjafton');
-  const sides=Object.fromEntries(STRATEGIES.map(s=>[s.id,direction(s.id,...memo)]));
-  if(Object.values(sides).some(Boolean))out.set(at,{atr:a.atr,sides});
+  if(breakout&&(k-breakout.k>3||(a.price-breakout.level)*breakout.side < -a.atr))breakout=null;
+  const variants=variantDirections(...memo,f,breakout,opts);
+  const sides={...Object.fromEntries(STRATEGIES.filter(s=>!s.dynamic).map(s=>[s.id,direction(s.id,...memo)])),...variants};
+  if(variants.retest_v4)breakout=null;
+  if(a.bos&&a.volumeRatio>=1.3&&a.delta*a.bos>0)breakout={side:a.bos,level:a.bos>0?a.high:a.low,k};
+  if(Object.values(sides).some(Boolean))out.set(at,{atr:a.atr,sides,signalPrice:a.price});
   if(k%100===0){progress(at);await yieldNow()}
  }
  return out;
@@ -72,25 +101,49 @@ export function positionFor({open,atr,side,strategy,opts,rules,equity,dailyRemai
  if(sl<=0||tp<=0||(entry-sl)*side<=0||(tp-entry)*side<=0)return {blocked:'risk'};
  const stop=sl*(1-side*slip),target=tp*(1-side*slip);
  const loss=qty*((entry-stop)*side+fee*(entry+stop)),reward=qty*((target-entry)*side-fee*(entry+target));
- if(!(reward>=loss&&loss>0)||loss>equity*.02||loss>dailyRemaining)return {blocked:'risk'};
- return {entry,qty,sl,tp,side,fee,slip,entryFee:qty*entry*fee,funding:0};
+ if(!(reward>=loss*(strategy.dynamic?1.2:1)&&loss>0)||loss>equity*.02||loss>dailyRemaining)return {blocked:'risk'};
+ return {entry,rawEntry:open,qty,sl,initialSL:sl,tp,side,fee,slip,atr,riskDistance:Math.abs(entry-sl),stopReason:'SL',entryFee:qty*entry*fee,funding:0};
 }
 export function closeOnBar(p,b){
  // Stop wins when both triggers appear within the same minute. A gap through a stop uses the worse opening price.
  const stop=p.side===1?b.l<=p.sl:b.h>=p.sl,profit=p.side===1?b.h>=p.tp:b.l<=p.tp;
- if(stop)return {price:p.side===1?Math.min(b.o,p.sl):Math.max(b.o,p.sl),reason:'SL'};
+ if(stop)return {price:p.side===1?Math.min(b.o,p.sl):Math.max(b.o,p.sl),reason:p.stopReason||'SL'};
  if(profit)return {price:p.tp,reason:'TP'};
  return null;
 }
+// Apply AFTER checking the completed bar against the previously active SL/TP.
+ // The new stop can only take effect in the next minute; it never uses future extremes.
+export function updateDynamicStop(p,close,tick){
+ const s=p.side,move=(close-p.entry)*s,R=p.riskDistance;
+ if(!(R>0)||move<R)return p;
+ // Break-even covers assumed exit slippage, both commissions, and already incurred funding losses.
+ const fundingLoss=Math.max(0,-p.funding)/p.qty;
+ const beExit=s===1?(p.entry*(1+p.fee)+fundingLoss)/(1-p.fee):(p.entry*(1-p.fee)-fundingLoss)/(1+p.fee);
+ const be=beExit/(1-s*p.slip);
+ let candidate=be,reason='BE';
+ if(move>=1.5*R){
+  const trail=close-s*1.5*p.atr;
+  if((trail-be)*s>0){candidate=trail;reason='TRAIL'}
+ }
+ // Round away from the market, then require the stop not to be worse than its prior value.
+ candidate=tickRound(candidate,tick,s<0);
+ if((candidate-p.sl)*s>0&&(close-candidate)*s>0&&(p.tp-candidate)*s>0)return {...p,sl:candidate,stopReason:reason};
+ return p;
+}
 export async function simulate({rows,signals,funding,start,end,strategy,opts,rules}){
  let equity=opts.capital,peak=equity,maxDrawdown=0,day='',dayBase=equity,p=null,fi=0,grossProfit=0,grossLoss=0,wins=0,fees=0,fundTotal=0;
- const trades=[],curve=[],blocked={minContract:0,capital:0,risk:0,daily:0};
+ const trades=[],curve=[],blocked={minContract:0,capital:0,risk:0,daily:0,gap:0};
+ const diagnostics={grossBeforeCosts:0,slippage:0,meanNet:null,winMean:null,lossMean:null,exitReasons:{},sides:{LONG:{count:0,net:0},SHORT:{count:0,net:0}}};
  const draw=x=>{peak=Math.max(peak,x);maxDrawdown=Math.max(maxDrawdown,peak>0?(peak-x)/peak*100:0)};
  const finish=(raw,time,reason)=>{
   const exit=raw*(1-p.side*p.slip),fee=p.entryFee+p.qty*exit*p.fee,net=p.qty*(exit-p.entry)*p.side-fee+p.funding;
   equity+=net;draw(equity);fees+=fee;fundTotal+=p.funding;
+  const rawGross=p.qty*(raw-p.rawEntry)*p.side,slippage=rawGross-p.qty*(exit-p.entry)*p.side,sideLabel=p.side===1?'LONG':'SHORT';
+  diagnostics.grossBeforeCosts+=rawGross;diagnostics.slippage+=slippage;
+  diagnostics.exitReasons[reason]=(diagnostics.exitReasons[reason]||0)+1;
+  diagnostics.sides[sideLabel].count++;diagnostics.sides[sideLabel].net+=net;
   if(net>0){wins++;grossProfit+=net}else grossLoss-=net;
-  trades.push({side:p.side===1?'LONG':'SHORT',entered:p.entered,closed:time,entry:p.entry,exit,sl:p.sl,tp:p.tp,qty:p.qty,net,fee,funding:p.funding,reason,equity});p=null;
+  trades.push({side:p.side===1?'LONG':'SHORT',entered:p.entered,closed:time,entry:p.entry,exit,sl:p.sl,initialSL:p.initialSL,tp:p.tp,qty:p.qty,net,fee,slippage,funding:p.funding,reason,equity});p=null;
  };
  for(let i=0;i<rows.length;i++){
   const b=rows[i],at=b.t+1-M;if(at<start)continue;if(at>=end)break;
@@ -99,12 +152,13 @@ export async function simulate({rows,signals,funding,start,end,strategy,opts,rul
   while(fi<funding.length&&funding[fi].time<=at){
    const f=funding[fi++];if(p&&p.entered<f.time)p.funding-=p.side*p.qty*f.mark*f.rate;
   }
-  if(p&&at>=p.entered+60*M)finish(b.o,at,'TIME');
+  if(p&&at>=p.entered+(strategy.hold||60)*M)finish(b.o,at,'TIME');
   if(!p){
    const s=signals.get(at),side=s?.sides[strategy.id];
    if(side){
     const remaining=equity-(dayBase*.90);
     if(remaining<=0)blocked.daily++;
+    else if(strategy.dynamic&&(!Number.isFinite(s.signalPrice)||Math.abs(b.o-s.signalPrice)>.5*s.atr))blocked.gap++;
     else{
      const v=positionFor({open:b.o,atr:s.atr,side,strategy,opts,rules,equity,dailyRemaining:remaining});
      if(v.blocked)blocked[v.blocked]++;else p={...v,entered:at};
@@ -122,15 +176,22 @@ export async function simulate({rows,signals,funding,start,end,strategy,opts,rul
    draw(equity+p.qty*(adverse*(1-p.side*p.slip)-p.entry)*p.side-p.entryFee-p.qty*adverse*p.fee+p.funding);
    if(trigger)finish(trigger.price,b.t,trigger.reason);
    else if(b.t+1===end)finish(b.c,b.t,'END');
+   else if(strategy.dynamic)p=updateDynamicStop(p,b.c,rules.tick);
   }
   if((at-start)%H===0||b.t+1===end)curve.push({time:b.t,equity,marked:p?equity+p.qty*(b.c*(1-p.side*p.slip)-p.entry)*p.side-p.entryFee-p.qty*b.c*p.fee+p.funding:equity});
   if(i%2000===0)await yieldNow();
  }
  if(p)throw Error('Simulimi nuk përfundoi në kufirin e periudhës');
- return {count:trades.length,wins,winRate:trades.length?100*wins/trades.length:null,net:equity-opts.capital,returnPct:100*(equity-opts.capital)/opts.capital,finalEquity:equity,fees,funding:fundTotal,profitFactor:grossLoss>0?grossProfit/grossLoss:null,maxDrawdown,blocked,curve,tradeCount:trades.length,trades:trades.slice(-30)};
+ diagnostics.meanNet=trades.length?(equity-opts.capital)/trades.length:null;
+ diagnostics.winMean=wins?grossProfit/wins:null;
+ diagnostics.lossMean=trades.length>wins?grossLoss/(trades.length-wins):null;
+ return {diagnostics,count:trades.length,wins,winRate:trades.length?100*wins/trades.length:null,net:equity-opts.capital,returnPct:100*(equity-opts.capital)/opts.capital,finalEquity:equity,fees,funding:fundTotal,profitFactor:grossLoss>0?grossProfit/grossLoss:null,maxDrawdown,blocked,curve,tradeCount:trades.length,trades:trades.slice(-30)};
 }
 export async function runBacktest(input,{fetcher=get,progress=()=>{},now=Date.now()}={}){
- const opts=validateBacktest(input),end=Math.floor(Math.min(now,Date.now())/H)*H,start=end-opts.days*D,from=start-WARM;
+ const opts=validateBacktest(input),latest=Math.floor(Math.min(now,Date.now())/H)*H,
+ end=opts.endDate?Date.parse(opts.endDate+'T00:00:00Z'):latest;
+ if(end>latest)throw Error('Data e fundit duhet të jetë para orës së fundit të mbyllur UTC');
+ const start=end-opts.days*D,from=start-WARM;
  const rules=contractRules(await fetcher('/fapi/v1/exchangeInfo',{},3600000),opts.symbol),rows=[];
  const total=(end-from)/M;
  for(let at=from;at<end;){
@@ -143,14 +204,14 @@ export async function runBacktest(input,{fetcher=get,progress=()=>{},now=Date.no
  const funding=fr.map(x=>({time:+x.fundingTime,rate:+x.fundingRate,mark:+x.markPrice})).sort((a,b)=>a.time-b.time);
  if(funding.some((x,i)=>!Number.isFinite(x.time)||!Number.isFinite(x.rate)||!(x.mark>0)||!Number.isFinite(x.mark)||(i>0&&(x.time<=funding[i-1].time||x.time-funding[i-1].time>25*H)))||funding[0].time>start||end-funding.at(-1).time>25*H)throw Error('Funding historik i paplotë; testi u anulua');
  progress('Llogaritja e indikatorëve',62);
- const signals=await buildSignals(rows,start,end,at=>progress('Llogaritja e indikatorëve',62+Math.min(25,Math.floor(25*(at-start)/(end-start)))));
+ const signals=await buildSignals(rows,start,end,at=>progress('Llogaritja e indikatorëve',62+Math.min(25,Math.floor(25*(at-start)/(end-start)))),opts);
  const split=start+Math.floor((end-start)*.7/H)*H,results=[];
  for(const s of STRATEGIES){
   const common={rows,signals,funding,strategy:s,opts,rules};
   const first=await simulate({...common,start,end:split}),holdout=await simulate({...common,start:split,end});
   const all=await simulate({...common,start,end});
-  results.push({id:s.id,name:s.name,first,holdout,all});progress('Krahasimi i strategjive',88+4*results.length);
+  results.push({id:s.id,name:s.name,first,holdout,all});progress('Krahasimi i strategjive',88+Math.floor(12*results.length/STRATEGIES.length));
  }
- return {version:'historical-v1',source:'Binance USD-M Futures',symbol:opts.symbol,start,end,split,options:opts,leverage:1,candles:(end-start)/M,warmupCandles:WARM/M,fundingEvents:funding.filter(f=>f.time>=start).length,rules,results,executionEnabled:false,
- limitations:['Vetëm qirinj të mbyllur OHLCV, volum taker dhe funding historik. Nuk përfshin historik order book, lajme, OI, mark-price candles ose likuidime.','Ekzekutim virtual në hapjen e minutës pas sinjalit; SL/TP bazuar në çmim kontrate. Kur të dy preken në një minutë, SL ka përparësi.','Komision dhe slippage i supozuar në çdo anë; funding sipas historikut. Filtrat aktualë të kontratës përdoren si përafrim për historikun.','Kapital virtual, x1, maksimumi 1 pozicion për strategji; kontroll paraprak i humbjes ditore 10% dhe i riskut për pozicion 2%, jo kufij të garantuar.','Pozicionet mbyllen pas maksimumi 60 minutash ose në fund të periudhës. Mostra e parë 70%, kontrolli i fundit 30% me kapital të rifilluar dhe pa optimizim. Drawdown vlerësohet duke përdorur ekstremet e minutës.','Strategjitë historike janë versione të testueshme, jo kopje e plotë e skanerit LIVE. Rezultatet nuk garantojnë fitim.']};
+ return {version:'historical-v2',source:'Binance USD-M Futures',symbol:opts.symbol,start,end,split,options:opts,leverage:1,candles:(end-start)/M,warmupCandles:WARM/M,fundingEvents:funding.filter(f=>f.time>=start).length,rules,results,executionEnabled:false,
+ limitations:['Vetëm qirinj të mbyllur OHLCV, volum taker dhe funding historik. Nuk përfshin historik order book, lajme, OI, mark-price candles ose likuidime.','Ekzekutim virtual në hapjen e minutës pas sinjalit; SL/TP bazuar në çmim kontrate. Kur të dy preken në një minutë, SL ka përparësi.','Komision dhe slippage i supozuar në çdo anë; funding sipas historikut. Filtrat aktualë të kontratës përdoren si përafrim për historikun.','Kapital virtual, x1, maksimumi 1 pozicion për strategji; kontroll paraprak i humbjes ditore 10% dhe i riskut për pozicion 2%, jo kufij të garantuar.','Origjinalet mbyllen pas 60 minutash; variantet pas 90/120 minutash ose në fund të periudhës. Stop-i dinamik lëviz vetëm pas mbylljes së minutës dhe zbatohet në minutën pasuese. Mostra 70%/30% me kapital të rifilluar; ndarja nuk provon pavarësi nëse datat janë testuar më parë. Drawdown vlerësohet duke përdorur ekstremet e minutës.','Strategjitë V4 janë hipoteza eksperimentale me parametra të fiksuar; ndarja e kostove për tregtimet e realizuara nuk është simulim pa kosto. Break-even nuk garanton dalje pa humbje kur ka gap ose funding të mëvonshëm.','Strategjitë historike janë versione të testueshme, jo kopje e plotë e skanerit LIVE. Rezultatet nuk garantojnë fitim.']};
 }
