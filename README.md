@@ -1,4 +1,4 @@
-# Scalping AI PRO — versioni 0.1
+# Scalping AI PRO — versioni 0.2.1
 Projekt i veçantë Node.js (22+), i destinuar për GitHub + Railway. Nuk modifikon Crypto Signal AI. Nuk ka varësi npm me pagesë.
 
 ## Çfarë funksionon
@@ -41,3 +41,49 @@ Hape http://localhost:3000. Testet: `npm test`.
 - Federal Reserve RSS: https://www.federalreserve.gov/feeds/feeds.htm
 
 Nuk garantohet fitim. Çmimet e API-ve dhe infrastruktura mund të ndryshojnë. Strategjitë dhe pragjet janë eksperimentale, jo të kalibruara.
+
+---
+
+# Përditësimi v0.2 – Risk Engine + kontroll i urdhrave
+Ky seksion zëvendëson listën e kufizimeve të v0.1 vetëm për funksionet e përshkruara këtu.
+
+## Çfarë është e re
+- Lexim i historikut ditor të të ardhurave USDT, komisioneve, funding dhe PNL nga llogaria reale. Përdoret një vlerësim konservativ i kapitalit (minimumi i wallet aktual, wallet i rindërtuar në fillim të ditës UTC dhe available balance).
+- Llogaritje e humbjes së realizuar neto, PNL të parealizuar negativ, kufirit ditor (10% si default) dhe buxhetit të mbetur.
+- Kufiri shtesë për një tregtim (default i propozuar 1%, konfigurueshëm 0.1–2%), Risk/Reward neto minimum 1.5 si default dhe spread maksimal 0.2% si default. Vlerat janë pragje eksperimentale, jo garanci.
+- Preview manual për LONG/SHORT, me sasi të rrumbullakosur sipas filtrave të kontratës, çmime nga bid/ask dhe mark price, komisionin real, minimumin e notional dhe leverage bracket. Nuk rrit notional ose leverage automatikisht. Notional 10 USDT mbetet 10 USDT edhe me x5/x10; ndryshon vetëm marzhi i vlerësuar.
+- Vlerësohet një skenar slippage prej 0.1% në hyrje dhe dalje; nuk është kufi real i rrëshqitjes së çmimit. Funding i ardhshëm dhe boshllëqet e tregut mund të rrisin humbjen.
+- Nëse ka ndonjë pozicion aktiv ose ndonjë urdhër normal/conditional në llogari, preview bllokohet për të mos shtuar ekspozim. Bllokon gjithashtu të dhënat e mangëta, spread të lartë, sasi nën minimum, kapital/marzh të pamjaftueshëm, vlerësim joplotë të riskut ose SL/TP të pavlefshme.
+- Auto-preview, OFF default: vetëm kontrollon automatikisht kandidatin e fortë nga skaneri ekzistues dhe regjistron rezultatin, maksimalisht një kandidat për cikël. Nuk dublon të njëjtin kandidat/qiri të mbyllur. Pas ndryshimit të risk settings, auto-preview ndalet dhe kërkon riaktivizim.
+- Historiku i kontrolleve manuale dhe automatike (500 evente, të fundit 100 të dukshme) ruhet në Volume. Nuk përmban tregtime të ekzekutuara. Abonentët nuk kanë akses në këto endpoint-e.
+- Emergency Stop ndalon auto-preview. Nuk anulon urdhra apo mbyll pozicione.
+- Migrimi ruan abonentët, sinjalet, konfigurimet dhe çmimet e mëparshme. Duhet që Railway Volume të jetë i montuar te /data dhe DATA_DIR=/data.
+
+## Siguria dhe kufizimet
+Versioni **0.2.0 nuk dërgon urdhra**. Të gjitha kërkesat private në motorin e ri janë GET. Mos e aktivizo Enable Futures në API Key. Përdor një çelës read-only, prefero kufizim në IP të besuar. Lidhja e suksesshme me API private dhe kushtet gjeografike duhet të verifikohen në llogarinë tënde; nuk testuam endpoint-et e reja me kredenciale reale.
+Daily loss është **vlerësim paraprak në UTC**, jo garantim apo ekzekutim i një kufiri humbjeje. Llogaritja bllokohet kur ka >=1000 rekorde (mund të jetë historik i pagjenuar), kur ka ndryshime të tjera monetare jo-USDT ose kur baza e kapitalit nuk verifikohet. Nëse kapitali u depozitua vetëm sot, mund të jetë e nevojshme të pritet dita e re UTC për një bazë pozitive. Modeli nuk përpunon llogari multi-assets me të ardhura jo-USDT. Nuk kemi vlerësim të saktë të likuidimit, urdhra mbrojtës në bursë, backtesting të strategjisë aktuale, reconciliation apo kontroll të vazhdueshëm të pozicioneve. Këto janë parakushte për fazën e ekzekutimit live.
+
+
+---
+
+# Përditësimi v0.2.1 — çmimet Futures të pavarura nga analizat
+- Serveri lexon masivisht çmimin e fundit të Futures nga `GET /fapi/v2/ticker/price` çdo 2 sekonda (një kërkesë për të gjithë çiftet). Nuk përdor Binance Spot, API private apo burime me pagesë për këtë proces.
+- Paneli OWNER lexon vetëm cache-n e serverit çdo 3 sekonda kur faqja është aktive. Çmimet mund të mos ndryshojnë në çdo cikël nëse bursa nuk raportoi tregtim të ri; latenca e rrjetit mund ta zgjasë ciklin.
+- Çdo çmim kontrollohet edhe sipas timestamp-it të tij në bursë; kuotimet mbi 15 sekonda nuk shfaqen si LIVE. Gabimet e burimit tregohen dhe çmimet e vjetra fshihen nga kolona.
+- Skanimi teknik, Order Flow i skanerit dhe publikimi i sinjaleve mbeten në ciklin ekzistues (120 sekonda default). Volumi dhe ndryshimi 24h përditësohen në nisjen e skanimit, me kohën e tyre të veçantë.
+- Nuk ndryshohen çmimet historike Entry/SL/TP të sinjaleve. Ky version mbetet pa ekzekutim real.
+
+---
+
+# Përditësimi v0.3.0 – Backtest historik (vetëm OWNER)
+Motor i pavarur i simulimit, pa përdorur API private, balance reale ose urdhra.
+- Të dhënat: Binance Futures USD-M perpetual, qirinj 1m të mbyllur me OHLCV dhe taker buy volume; agregim në qirinj të plotë 5m, 15m dhe 1h, 230 orë warmup si dhe historiku funding/mark price. Historiku me boshllëqe refuzohet. Përdoren filtra aktualë të kontratës si përafrim i filtrave historikë.
+- Strategjitë me parametra fiks: Smart Money + Trend (score OHLCV ≥ 0.45 në vlerë absolute dhe konfirmim në 3 timeframe, BOS/sweep/FVG, EMA, RSI, MACD, VWAP, pattern e delta); Breakout + Volum (BOS 5m me volum ≥1.5× mesatarja dhe konfirmimin e trendit/flow); Mean Reversion (regjim jo trend 1h, sweep 5m, RSI ≤35 ose ≥65 dhe qiri në drejtimin përkatës).
+- SL/TP përkatës: 1.5/3, 1.5/3 dhe 1.25/2.5 × ATR 5m. Hyrje në hapjen e minutës pas mbylljes së qiriut sinjalizues, me slippage në drejtim të pafavorshëm; dalje me SL, TP, pas 60 minutash ose në fund të mostrës. Nëse SL dhe TP preken në të njëjtën minutë, SL ka përparësi; boshllëqet në stop përdorin çmimin më të keq të hapjes. Nuk simulohen likuidimet ose radhët e order book.
+- Kapitali virtual i pavarur për çdo strategji; x1, notional i pandryshuar, një pozicion njëherësh. Komisioni dhe slippage për çdo anë janë supozime të ndryshueshme, jo komision real i llogarisë. Funding paguhet/merret sipas ngjarjeve historike kur pozicioni është i hapur; në minutë me kohë dalje të paqartë, krediti nuk supozohet. Kontroll paraprak virtual: minimumi i kontratës, kapitali i disponueshëm, reward/risk pas kostove ≥1, risk ≤2% i kapitalit për pozicion dhe humbje ditore e realizuar e kufizuar paraprakisht në 10% të kapitalit të fillimit të ditës UTC. Gap-et, funding dhe slippage virtual mund të tejkalojnë kufijtë; nuk janë garanci.
+- Periudhat 7/14/30 ditë të plota, deri në orën e fundit UTC të mbyllur. Rezultatet për të gjithë kampionin, për 70% fillestare dhe 30% fundore në simulime të pavarura, me kapital të rifilluar. Nuk është optimizim automatik; parametrat mbeten fiks. Numri i tregtimeve, fitoret, PNL neto, kthimi, profit factor, komisionet, funding, drawdown i vlerësuar nga ekstremet e minutës dhe bllokimet para hyrjes. Profit factor i pacaktuar kur nuk ka humbje.
+- Endpoint-et POST/GET /api/owner/backtest janë vetëm për OWNER, me CSRF për POST. Vetëm një job i kufizuar njëherësh; progresi me polling. Rezultati i fundit i përfunduar ruhet në state.json. Pas restart-it job-i aktiv duhet rifilluar; rezultati i përfunduar ruhet nëse Volume është montuar.
+- Skaneri LIVE dhe refresh i çmimeve mbeten të pandryshuar. Backtesting nuk mund të rikrijojë order book, spread real, OI, likuidime, lajme ose të dhëna on-chain të së kaluarës. Strategjitë historike janë proxy të veçanta, jo kopje e plotë e sinjaleve LIVE. Nuk ka pretendim për fitim ose gatishmëri për tregtim real.
+
+## Testi fillestar me të dhëna reale
+DOGEUSDT, 13.12.2026 22:00 UTC – 20.12.2026 22:00 UTC (10 080 qirinj 1m të testimit, pa warmup), kapital virtual 100 USDT, notional 10 USDT, komision 0.05% dhe slippage 0.1% për anë. Smart Money + Trend: 44 tregtime, PNL neto −1.6005 USDT; Breakout + Volum: 27, −1.1241 USDT; Mean Reversion: 4, −0.0963 USDT. Në kontrollin fundor 30% përkatësisht −0.3838, −0.2759 dhe +0.0179 USDT (vetëm një tregtim për Mean Reversion). Ky kampion i shkurtër nuk provon as përfitueshmëri as mungesë të përfitueshmërisë në tregje të tjera. Nuk është rezultat i tregtimit real.
