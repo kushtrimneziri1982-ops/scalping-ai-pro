@@ -6,6 +6,7 @@ import {randomBytes,scryptSync,timingSafeEqual,createHmac} from 'node:crypto';
 import {scan,snapshot,account,refreshPrices,priceSnapshot,QUOTE_INTERVAL_MS} from './engines/market.js';
 import {news,refreshNews} from './engines/news.js';
 import {RISK_DEFAULTS,validateSettings,validatePreviewInput,readRisk,preview} from './engines/risk.js';
+import {runBacktest,validateBacktest} from './engines/backtest.js';
 const base=path.dirname(fileURLToPath(import.meta.url));
 const ownerEmail=(process.env.OWNER_EMAIL||'').trim().toLowerCase();
 const ownerPassword=process.env.OWNER_PASSWORD||'';
@@ -23,6 +24,8 @@ let db=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):structuredCl
 db.settings={...RISK_DEFAULTS,...db.settings,halt:true};
 db.riskJournal=Array.isArray(db.riskJournal)?db.riskJournal:[];
 db.autoSeen=Array.isArray(db.autoSeen)?db.autoSeen:[];
+let backtestJob=db.lastBacktest?.status==='DONE'?db.lastBacktest:{status:'IDLE'};
+let lastBacktestStart=0;
 function save(){const temp=file+'.tmp';fs.writeFileSync(temp,JSON.stringify(db,null,2),{mode:0o600});fs.renameSync(temp,file)}
 save();
 const hash=(p,s)=>scryptSync(p,s,64).toString('hex');
@@ -97,7 +100,7 @@ const server=http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
  if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-cache'});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.2.1',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.3.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
  if(req.method==='POST'&&pathname==='/api/login'){
  const ip=req.socket.remoteAddress||'unknown',now=Date.now(),recent=(attempts.get(ip)||[]).filter(x=>x>now-600000);if(recent.length>=15)return json(res,429,{error:'Provo më vonë'});
  recent.push(now);attempts.set(ip,recent);
@@ -122,6 +125,20 @@ const server=http.createServer(async(req,res)=>{
  return json(res,200,result)
  }
  if(u.role!=='OWNER')return json(res,403,{error:'Vetëm pronari ka akses'});
+ if(req.method==='GET'&&pathname==='/api/owner/backtest')return json(res,200,backtestJob);
+ if(req.method==='POST'&&pathname==='/api/owner/backtest'){
+  let options;try{options=validateBacktest(await body(req))}catch(e){return json(res,400,{error:e.message})}
+  if(process.env.DISABLE_EXTERNAL_DATA==='true')return json(res,503,{error:'Të dhënat e jashtme janë të çaktivizuara'});
+  if(backtestJob.status==='RUNNING'||Date.now()-lastBacktestStart<30000)return json(res,429,{error:'Prit përfundimin e testit ose 30 sekonda'});
+  lastBacktestStart=Date.now();backtestJob={status:'RUNNING',startedAt:lastBacktestStart,options,progress:0,stage:'Përgatitja'};
+  const started=lastBacktestStart;
+  runBacktest(options,{progress:(stage,progress)=>{backtestJob={...backtestJob,stage,progress}}})
+  .then(result=>{
+   const done={status:'DONE',startedAt:started,finishedAt:Date.now(),progress:100,result};
+   db.lastBacktest=done;save();backtestJob=done;
+  }).catch(e=>{backtestJob={status:'ERROR',startedAt:started,finishedAt:Date.now(),error:e.message||'Testi dështoi'}});
+  return json(res,202,backtestJob);
+ }
  if(req.method==='GET'&&pathname==='/api/owner/prices')return json(res,200,priceSnapshot());
  if(req.method==='GET'&&pathname==='/api/owner/account')return json(res,200,await account());
  if(req.method==='GET'&&pathname==='/api/owner/risk'){
@@ -166,7 +183,7 @@ const server=http.createServer(async(req,res)=>{
  return json(res,404,{error:'Nuk u gjet'});
  }catch(e){return json(res,400,{error:'Kërkesa dështoi. Kontrollo të dhënat.'})}
 });
-server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.2.1 running; execution disabled'));
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.3.0 running; execution disabled'));
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
  cycle().catch(()=>{});refreshNews();
