@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
 const fmt=(v,max=6)=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:max});
 const date=v=>v?new Date(v).toLocaleString('sq-AL'):'—';
-let me,data,timer,priceTimer,settingLoaded=false,priceRequestBusy=false;
+let me,data,timer,priceTimer,settingLoaded=false,priceRequestBusy=false,backtestTimer,backtestBusy=false,backtestRendered=null;
 async function api(url,method='GET',body,timeoutMs){
  const r=await fetch(url,{method,headers:{'Content-Type':'application/json',...(me?{'X-CSRF-Token':me.csrf}:{})},...(body?{body:JSON.stringify(body)}:{}),...(timeoutMs?{signal:AbortSignal.timeout(timeoutMs)}:{})});
  const x=await r.json();if(!r.ok)throw Error(x.error||'Kërkesa dështoi');return x
@@ -13,6 +13,7 @@ function tab(id){
  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('selected',x.dataset.tab===id));
  $('page-title').textContent=document.querySelector('nav button[data-tab="'+id+'"]')?.textContent||'Përmbledhje';
  if(id==='users'&&me.role==='OWNER')loadUsers().catch(e=>notify(e.message));
+ if(id==='backtest'&&me.role==='OWNER')loadBacktest().catch(e=>notify(e.message));
  if(id==='settings'&&me.role==='OWNER')loadJournal().catch(e=>notify(e.message));
 }
 function signalCard(s){
@@ -31,7 +32,7 @@ function signalCard(s){
  return card
 }
 function putSignals(id,list){const p=$(id);p.replaceChildren();if(!list.length)p.append(el('p','Nuk ka sinjale të vlefshme për momentin.','muted'));for(const s of list)p.append(signalCard(s))}
-const engineData=[['Multi-timeframe','1m · 3m · 5m · 15m · 1h'],['Teknike','EMA, RSI, MACD, ATR, VWAP'],['Qirinjtë','Engulfing, Doji, Pin Bar, Inside Bar'],['Smart Money','BOS, sweep, FVG — heuristika'],['Futures & order flow','Funding, OI, spread, delta, imbalance'],['Lajmet makro','Federal Reserve RSS, vetëm informim'],['On-chain / ML','Në plan, jo aktiv'],['Risk Engine','Kontrolli manual dhe automatik · preview'],['Ekzekutimi & backtest','Në plan, jo aktiv']];
+const engineData=[['Multi-timeframe','1m · 3m · 5m · 15m · 1h'],['Teknike','EMA, RSI, MACD, ATR, VWAP'],['Qirinjtë','Engulfing, Doji, Pin Bar, Inside Bar'],['Smart Money','BOS, sweep, FVG — heuristika'],['Futures & order flow','Funding, OI, spread, delta, imbalance'],['Lajmet makro','Federal Reserve RSS, vetëm informim'],['On-chain / ML','Në plan, jo aktiv'],['Risk Engine','Kontrolli manual dhe automatik · preview'],['Backtest','3 strategji historike · vetëm virtual'],['Ekzekutimi LIVE','Jo aktiv']];
 function renderEngines(){$('engines').replaceChildren(...engineData.map(([name,status])=>{const x=el('div',name,'engine');x.append(el('small',status));return x}))}
 function renderPlans(plans){
  const features={FREE:['3 sinjale/ditë, me 15 min vonesë','Nivelet Entry, SL, TP'],BASIC:['15 sinjale/ditë','Score, strukturë dhe timeframe'],PRO:['Pa limit ditor','Detaje Futures, order flow dhe lajme'],ELITE:['Pa limit ditor','Të gjitha detajet aktuale; on-chain/ML në plan']};
@@ -100,14 +101,39 @@ async function checkRisk(){
  catch(e){$('risk-summary').textContent=e.message}finally{b.disabled=false}
 }
 async function loadJournal(){const x=await api('/api/owner/risk-journal');renderAuto(x.autoPreview);const p=$('risk-journal');p.replaceChildren();if(!x.events.length)p.append(el('p','Nuk ka kontrolle të regjistruara ende.','muted'));else for(const event of x.events)p.append(previewCard(event))}
+function backtestStats(title,r){
+ const d=el('div');d.append(el('h3',title),statsGrid([['Tregtime',String(r.count)],['Fitore %',fmt(r.winRate,1)],['PNL neto USDT',fmt(r.net,4)],['Kthim %',fmt(r.returnPct,3)],['Profit factor',fmt(r.profitFactor,2)],['Drawdown maksimal %',fmt(r.maxDrawdown,3)],['Komisione USDT',fmt(r.fees,4)],['Funding neto USDT',fmt(r.funding,4)],['Bllokuar: kufiri i kontratës',String(r.blocked.minContract)],['Bllokuar: risk / kapital / ditor',String(r.blocked.risk+r.blocked.capital+r.blocked.daily)]]));return d
+}
+function renderBacktest(job){
+ const b=$('backtest-start'),status=$('backtest-status'),result=$('backtest-result');
+ b.disabled=job.status==='RUNNING';
+ if(job.status==='RUNNING'){status.textContent=job.stage+' · '+job.progress+'%';result.textContent='Testi po përpunohet…';backtestRendered=null;return}
+ if(job.status==='ERROR'){status.textContent='Testi dështoi: '+job.error;result.textContent='Nuk ka rezultat të vlefshëm nga ky test.';backtestRendered=null;return}
+ if(job.status!=='DONE'){status.textContent='Në pritje të testit.';return}
+ status.textContent='Përfunduar · '+date(job.finishedAt);
+ if(backtestRendered===job.finishedAt)return;backtestRendered=job.finishedAt;
+ const r=job.result,o=r.options;
+ result.replaceChildren(el('p',r.symbol+' · '+date(r.start)+' – '+date(r.end)),el('p',r.candles+' qirinj 1m · '+r.fundingEvents+' ngjarje funding · Warmup: '+r.warmupCandles+' qirinj'),el('p','Kapitali virtual '+fmt(o.capital,2)+' USDT · notional '+fmt(o.notional,2)+' USDT · x1 · komision '+o.feePct+'% · slippage '+o.slippagePct+'% për anë.'),el('p','Kontrolli i fundit fillon: '+date(r.split)+'. Çdo strategji testohet me të njëjtin kapital fillestar.'));
+ for(const s of r.results){
+  const a=el('article',undefined,'signal');a.append(el('h2',s.name),backtestStats('E gjithë periudha',s.all),backtestStats('Kontrolli i fundit 30%',s.holdout));
+  const d=el('details',undefined,'details');d.append(el('summary','Mostra e parë 70% & tregtimet e fundit'),backtestStats('Mostra e parë 70%',s.first));for(const t of s.all.trades.slice(-10).reverse()){d.append(el('p',date(t.closed)+' · '+t.side+' · '+t.reason+' · PNL '+fmt(t.net,5)+' USDT'))}
+  a.append(d);result.append(a)
+ }
+ const limits=el('ul');for(const line of r.limitations)limits.append(el('li',line));result.append(el('h3','Kufizimet e testit'),limits);
+}
+async function loadBacktest(){
+ if(me?.role!=='OWNER'||backtestBusy||!$('backtest'))return;backtestBusy=true;
+ try{renderBacktest(await api('/api/owner/backtest','GET',undefined,8000))}
+ catch(e){$('backtest-status').textContent=e.message}finally{backtestBusy=false}
+}
 async function start(){
  me=await api('/api/me');$('login').hidden=true;$('app').hidden=false;
  document.querySelectorAll('.owner').forEach(x=>{if(me.role!=='OWNER')x.remove()});
  $('identity').textContent=me.email+' · '+(me.role==='OWNER'?'OWNER':me.plan);renderPlans(me.plans);
- if(me.role==='OWNER'){renderEngines();checkAccount();refreshQuotes();priceTimer=setInterval(refreshQuotes,3000)}tab('overview');await refresh();timer=setInterval(()=>{refresh();if(me.role==='OWNER'&&!$('settings').hidden)loadJournal().catch(()=>{})},30000);
+ if(me.role==='OWNER'){renderEngines();checkAccount();refreshQuotes();priceTimer=setInterval(refreshQuotes,3000);backtestTimer=setInterval(()=>{if(!$("backtest").hidden&&!document.hidden)loadBacktest()},3000)}tab('overview');await refresh();timer=setInterval(()=>{refresh();if(me.role==='OWNER'&&!$('settings').hidden)loadJournal().catch(()=>{})},30000);
 }
 $('login-form').onsubmit=async e=>{e.preventDefault();try{await api('/api/login','POST',Object.fromEntries(new FormData(e.target)));await start()}catch(err){$('login-error').textContent=err.message}};
-$('logout').onclick=async()=>{try{await api('/api/logout','POST');clearInterval(timer);clearInterval(priceTimer);location.reload()}catch(e){notify(e.message)}};
+$('logout').onclick=async()=>{try{await api('/api/logout','POST');clearInterval(timer);clearInterval(priceTimer);clearInterval(backtestTimer);location.reload()}catch(e){notify(e.message)}};
 document.querySelectorAll('nav button').forEach(x=>x.onclick=()=>tab(x.dataset.tab));document.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>tab(x.dataset.go));$('filter').onchange=filter;
 $('settings-form').onsubmit=async e=>{e.preventDefault();try{const saved=await api('/api/owner/settings','POST',Object.fromEntries(new FormData(e.target)));renderAuto(saved.autoPreview);notify('Konfigurimi u ruajt; auto-preview u ndal për rikonfirmim.')}catch(err){notify(err.message)}};
 $('user-form').onsubmit=async e=>{e.preventDefault();try{await api('/api/owner/users','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();await loadUsers();notify('Abonimi u krijua.')}catch(err){notify(err.message)}};
@@ -118,5 +144,11 @@ $('refresh-journal').onclick=()=>loadJournal().catch(e=>notify(e.message));
 $('toggle-auto').onclick=async()=>{try{const enabled=$('toggle-auto').dataset.enabled!=='true';const x=await api('/api/owner/auto-preview','POST',{enabled});renderAuto(x.autoPreview);notify(x.autoPreview?'Kontrolli automatik u aktivizua; nuk dërgon urdhra.':'Kontrolli automatik u ndal.')}catch(e){notify(e.message)}};
 $('preview-form').onsubmit=async e=>{e.preventDefault();const button=e.target.querySelector('button');button.disabled=true;$('preview-result').textContent='Duke kontrolluar të dhënat LIVE…';
  try{const x=await api('/api/owner/preview','POST',Object.fromEntries(new FormData(e.target)));$('preview-result').replaceChildren(previewCard(x));await loadJournal()}catch(err){$('preview-result').textContent=err.message}finally{button.disabled=false}};
+$('backtest-form').onsubmit=async e=>{
+ e.preventDefault();if(backtestBusy)return;backtestBusy=true;$('backtest-start').disabled=true;
+ try{renderBacktest(await api('/api/owner/backtest','POST',Object.fromEntries(new FormData(e.target))))}
+ catch(err){$('backtest-status').textContent=err.message;$('backtest-start').disabled=false}finally{backtestBusy=false}
+};
+$('backtest-refresh').onclick=()=>loadBacktest();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshQuotes()});
 start().catch(()=>{});
