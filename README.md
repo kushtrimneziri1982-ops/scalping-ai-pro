@@ -87,3 +87,26 @@ Motor i pavarur i simulimit, pa përdorur API private, balance reale ose urdhra.
 
 ## Testi fillestar me të dhëna reale
 DOGEUSDT, 13.12.2026 22:00 UTC – 20.12.2026 22:00 UTC (10 080 qirinj 1m të testimit, pa warmup), kapital virtual 100 USDT, notional 10 USDT, komision 0.05% dhe slippage 0.1% për anë. Smart Money + Trend: 44 tregtime, PNL neto −1.6005 USDT; Breakout + Volum: 27, −1.1241 USDT; Mean Reversion: 4, −0.0963 USDT. Në kontrollin fundor 30% përkatësisht −0.3838, −0.2759 dhe +0.0179 USDT (vetëm një tregtim për Mean Reversion). Ky kampion i shkurtër nuk provon as përfitueshmëri as mungesë të përfitueshmërisë në tregje të tjera. Nuk është rezultat i tregtimit real.
+
+---
+
+# Përditësimi v0.4.0 — krahasim i strategjive eksperimentale
+Tre strategjitë e v0.3 mbeten identike si kontroll (pozicionet, kostot, rregullat e hyrjes dhe daljes). Tre variante të reja:
+- Trend Pullback: trend 1h/15m (EMA21/50, drejtim teknik), tërheqje deri pranë EMA21 në 5m, qiri konfirmues dhe delta në drejtimin përkatës.
+- Breakout Retest: BOS i konfirmuar me volum, rikthim pranë nivelit të thyer brenda 3 qirinjve të mbyllur 5m, konfirmim në trend dhe delta. Nuk përdoret qiri i ardhshëm për konfirmim.
+- Range Reversal: regjim jo-trend 1h/15m, sweep, RSI i zgjeruar dhe qiri me konfirmim.
+- Volatiliteti 5m duhet të jetë mbi pragun 0.07% dhe të paktën 1/3 e kostos së supozuar vajtje-ardhje; maksimumi 2%. Qiri me diapazon mbi 3 ATR refuzohet. Hyrje refuzohet kur çmimi në minutën pasuese është më larg se 0.5 ATR nga çmimi sinjalizues.
+- SL/TP fillestar: 1.5/4 ATR për trend/retest, 1.25/3.5 ATR për range. Reward/risk neto paraprak minimal 1.2. Koha maksimale 120/120/90 minuta. Kur qiriu 1m mbyllet në +1R, përpiqet të ngrejë stop-in pranë break-even pas kostove të supozuara, përfshirë funding negativ të ndodhur. Në +1.5R, trailing 1.5 ATR fillestar; ndryshimi aktiv vetëm në minutën pasuese. Stop-i nuk kthehet në drejtim më të keq. Rrumbullakimi sipas tick, gap, funding dhe slippage real mund të japin humbje edhe me ndalesë BE. Nuk simulon trailing urdhra realë në bursë.
+- Detaje diagnostikuese: PNL bruto i tregtimeve të realizuara para kostove të modeluara, komisione, ndikim i slippage, funding, fitimi/humbja mesatare, LONG/SHORT dhe arsyet e daljes. PNL bruto minus slippage minus komision plus funding = PNL neto. Kjo nuk është një backtest i veçantë pa kosto, sepse kostot ndikojnë në filtrimin e tregtimeve.
+- Data fundore opsionale UTC (dita e zgjedhur përjashtohet; maksimumi rreth një vit më parë); ruhet forma në browser. Segmentet 70%/30% nuk janë të pavarura nëse të njëjtat periudha janë shqyrtuar më parë. Nuk ka optimizim automatik ose përzgjedhje automatike të fituesit.
+- Vetëm simulim historik, pa ndryshuar motorin LIVE, bilancin, abonentët, API private apo urdhrat. Nuk janë shtuar historiku order book, OI, lajmet apo likuidimet. Të gjitha strategjitë janë eksperimente pa garanci fitimi.
+
+## Rezultatet lokale V4, të dhëna reale historike
+Periudhë 20.11.2026 22:00 UTC – 20.12.2026 22:00 UTC, kapital virtual 100 USDT, notional 10 USDT, komision 0.05% dhe slippage 0.1% për anë. Origjinalet riprodhuan rezultatet e v0.3. PNL neto në USDT për DOGE / XRP:
+- Smart Money + Trend: −4.1824 / −4.5915.
+- Breakout + Volum: −2.8570 / −2.7721.
+- Mean Reversion: −0.5885 / −0.8652.
+- Trend Pullback V4: −0.6407 (62 tregtime) / −0.5920 (54).
+- Breakout Retest V4: −0.6533 (17) / +0.0438 (18).
+- Range Reversal V4: −1.0134 (36) / −0.9911 (38).
+Kontrolli i fundit i Retest XRP: +0.0082 USDT. Kjo periudhë ishte shqyrtuar me versionin paraardhës dhe nuk është provë e pavarur për V4. Mostra e Retest është shumë e vogël dhe rezultati nuk është fitimprurësi e verifikuar.
