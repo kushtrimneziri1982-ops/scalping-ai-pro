@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,scryptSync,timingSafeEqual,createHmac} from 'node:crypto';
-import {scan,snapshot,account} from './engines/market.js';
+import {scan,snapshot,account,refreshPrices,priceSnapshot,QUOTE_INTERVAL_MS} from './engines/market.js';
 import {news,refreshNews} from './engines/news.js';
+import {RISK_DEFAULTS,validateSettings,validatePreviewInput,readRisk,preview} from './engines/risk.js';
 const base=path.dirname(fileURLToPath(import.meta.url));
 const ownerEmail=(process.env.OWNER_EMAIL||'').trim().toLowerCase();
 const ownerPassword=process.env.OWNER_PASSWORD||'';
@@ -16,9 +17,14 @@ const secure=process.env.SECURE_COOKIE!=='false';
 const dataDir=path.resolve(process.env.DATA_DIR||path.join(base,'data'));
 fs.mkdirSync(dataDir,{recursive:true});
 const file=path.join(dataDir,'state.json');
-const defaults={users:[],settings:{leverage:1,notional:10,dailyLossPct:10,halt:true},plans:{FREE:{price:0,limit:3},BASIC:{price:9.99,limit:15},PRO:{price:24.99,limit:null},ELITE:{price:49.99,limit:null}},signals:[]};
+const defaults={users:[],settings:{...RISK_DEFAULTS},plans:{FREE:{price:0,limit:3},BASIC:{price:9.99,limit:15},PRO:{price:24.99,limit:null},ELITE:{price:49.99,limit:null}},signals:[]};
 let db=fs.existsSync(file)?JSON.parse(fs.readFileSync(file,'utf8')):structuredClone(defaults);
+// Preserve existing users, plans, signals and settings; execution stays hard-disabled.
+db.settings={...RISK_DEFAULTS,...db.settings,halt:true};
+db.riskJournal=Array.isArray(db.riskJournal)?db.riskJournal:[];
+db.autoSeen=Array.isArray(db.autoSeen)?db.autoSeen:[];
 function save(){const temp=file+'.tmp';fs.writeFileSync(temp,JSON.stringify(db,null,2),{mode:0o600});fs.renameSync(temp,file)}
+save();
 const hash=(p,s)=>scryptSync(p,s,64).toString('hex');
 const salt=randomBytes(16).toString('hex'),ownerHash=hash(ownerPassword,salt);
 const compare=(p,s,h)=>{try{return timingSafeEqual(Buffer.from(hash(p,s),'hex'),Buffer.from(h,'hex'))}catch{return false}};
@@ -50,7 +56,29 @@ function collect(){
  }
  if(changed){db.signals=db.signals.filter(x=>x.publishedAt>now-30*86400000).slice(-10000);save()}
 }
-async function cycle(){await scan();collect()}
+let previewBusy=false,lastManualPreview=0,cycleBusy=false,autoGeneration=0;
+function journal(result,source){
+ const event={...result,id:randomBytes(12).toString('hex'),source,loggedAt:Date.now(),executionEnabled:false};
+ db.riskJournal.push(event);db.riskJournal=db.riskJournal.slice(-500);save();return event;
+}
+async function runAutoCheck(){
+ if(!db.settings.autoPreview||previewBusy)return;
+ const m=snapshot(),now=Date.now();
+ if(m.status!=='LIVE_DATA'||!m.updatedAt||now-m.updatedAt>180000)return;
+ const candidate=m.signals.find(s=>s.levels&&['LONG','SHORT'].includes(s.signal)&&Math.abs(s.score)>=65&&s.frames?.['5m']?.t&&now-s.time<=120000&&!db.autoSeen.includes(s.symbol+':'+s.signal+':'+s.frames['5m'].t));
+ if(!candidate)return;
+ const key=candidate.symbol+':'+candidate.signal+':'+candidate.frames['5m'].t,generation=autoGeneration;
+ // Reserve on disk before making read-only requests, preventing repeated evaluations after a restart.
+ db.autoSeen.push(key);db.autoSeen=db.autoSeen.slice(-500);save();previewBusy=true;
+ try{
+  const res=await preview({symbol:candidate.symbol,side:candidate.signal,stopLoss:candidate.levels.sl,takeProfit:candidate.levels.tp2},{...db.settings});
+  if(generation!==autoGeneration||!db.settings.autoPreview)journal({...res,status:'BLOCKED',reason:'Kontrolli automatik u ndërpre nga pronari'},'AUTO');
+  else journal(res,'AUTO');
+ }catch{journal({symbol:candidate.symbol,side:candidate.signal,time:now,status:'BLOCKED',reason:'Kontrolli automatik dështoi'},'AUTO')}
+ finally{previewBusy=false}
+}
+async function cycle(){if(cycleBusy)return;cycleBusy=true;try{await scan();collect();await runAutoCheck()}finally{cycleBusy=false}}
+
 function signalView(s,plan){
  const x={id:s.id,symbol:s.symbol,signal:s.signal,time:s.time,publishedAt:s.publishedAt,levels:s.levels};
  if(plan!=='FREE')Object.assign(x,{score:s.score,reason:s.reason,frames:s.frames?Object.fromEntries(Object.entries(s.frames).map(([k,v])=>[k,v?{technical:v.technical,structure:v.structure,pattern:v.pattern}:null])):undefined});
@@ -69,7 +97,7 @@ const server=http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
  if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-cache'});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.1.0',market:snapshot().status,execution:false});
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.2.1',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
  if(req.method==='POST'&&pathname==='/api/login'){
  const ip=req.socket.remoteAddress||'unknown',now=Date.now(),recent=(attempts.get(ip)||[]).filter(x=>x>now-600000);if(recent.length>=15)return json(res,429,{error:'Provo më vonë'});
  recent.push(now);attempts.set(ip,recent);
@@ -94,7 +122,25 @@ const server=http.createServer(async(req,res)=>{
  return json(res,200,result)
  }
  if(u.role!=='OWNER')return json(res,403,{error:'Vetëm pronari ka akses'});
+ if(req.method==='GET'&&pathname==='/api/owner/prices')return json(res,200,priceSnapshot());
  if(req.method==='GET'&&pathname==='/api/owner/account')return json(res,200,await account());
+ if(req.method==='GET'&&pathname==='/api/owner/risk'){
+  try{return json(res,200,{status:'AVAILABLE',risk:await readRisk({...db.settings}),executionEnabled:false})}
+  catch(e){return json(res,200,{status:'UNAVAILABLE',message:e.message?.startsWith('Binance')||/^(API |Historiku|Balanci|Pozicione|Ka aktivitete|Kapitali|Koha|Burimi)/.test(e.message||'')?e.message:'Kontrolli i riskut dështoi',executionEnabled:false})}
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/risk-journal')return json(res,200,{events:db.riskJournal.slice(-100).reverse(),autoPreview:db.settings.autoPreview,executionEnabled:false});
+ if(req.method==='POST'&&pathname==='/api/owner/preview'){
+  const input=validatePreviewInput(await body(req));
+  if(previewBusy||Date.now()-lastManualPreview<10000)return json(res,429,{error:'Prit 10 sekonda për kontrollin tjetër'});
+  previewBusy=true;lastManualPreview=Date.now();
+  try{const result=await preview(input,{...db.settings});return json(res,200,journal(result,'MANUAL'))}
+  finally{previewBusy=false}
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/auto-preview'){
+  const x=await body(req);if(typeof x.enabled!=='boolean')return json(res,400,{error:'Vlerë jo e vlefshme'});
+  autoGeneration++;db.settings.autoPreview=x.enabled;db.settings.halt=true;save();
+  return json(res,200,{autoPreview:db.settings.autoPreview,executionEnabled:false});
+ }
  if(req.method==='GET'&&pathname==='/api/owner/users')return json(res,200,{users:db.users.map(routeUser),plans:db.plans});
  if(req.method==='POST'&&pathname==='/api/owner/users'){
  const x=await body(req),email=String(x.email||'').toLowerCase().trim(),days=Number(x.days),password=String(x.password||'');
@@ -108,20 +154,21 @@ const server=http.createServer(async(req,res)=>{
  save();return json(res,200,{ok:true})
  }
  if(req.method==='POST'&&pathname==='/api/owner/settings'){
- const x=await body(req),leverage=Number(x.leverage),notional=Number(x.notional),dailyLossPct=Number(x.dailyLossPct);
- if(![1,2,3,5,10].includes(leverage)||!Number.isFinite(notional)||notional<1||notional>100000||!Number.isFinite(dailyLossPct)||dailyLossPct<=0||dailyLossPct>10)return json(res,400,{error:'Parametra jashtë kufijve'});
- db.settings={leverage,notional,dailyLossPct,halt:true};save();return json(res,200,db.settings)
+ const x=await body(req);let settings;
+ try{settings=validateSettings({...db.settings,...x})}catch(e){return json(res,400,{error:e.message})}
+ autoGeneration++;db.settings={...settings,autoPreview:false,halt:true};save();return json(res,200,db.settings)
  }
  if(req.method==='POST'&&pathname==='/api/owner/plans'){
  const x=await body(req);if(!Object.hasOwn(db.plans,x.plan)||x.plan==='FREE'||!Number.isFinite(Number(x.price))||Number(x.price)<0||Number(x.price)>10000)return json(res,400,{error:'Çmim jo i vlefshëm'});
  db.plans[x.plan].price=Number(x.price);save();return json(res,200,db.plans)
  }
- if(req.method==='POST'&&pathname==='/api/owner/halt'){db.settings.halt=true;save();return json(res,200,{halt:true,executionEnabled:false})}
+ if(req.method==='POST'&&pathname==='/api/owner/halt'){autoGeneration++;db.settings.halt=true;db.settings.autoPreview=false;save();return json(res,200,{halt:true,autoPreview:false,executionEnabled:false})}
  return json(res,404,{error:'Nuk u gjet'});
  }catch(e){return json(res,400,{error:'Kërkesa dështoi. Kontrollo të dhënat.'})}
 });
-server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.1 running; execution disabled'));
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.2.1 running; execution disabled'));
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
+ refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
  cycle().catch(()=>{});refreshNews();
  setInterval(()=>cycle().catch(()=>{}),Math.max(60000,Number(process.env.SCAN_INTERVAL_MS)||120000));
  setInterval(refreshNews,15*60000);
