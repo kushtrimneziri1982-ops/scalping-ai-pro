@@ -19,8 +19,8 @@ function detail(){
  const reasons=[...Object.entries(m.exitCounts).map(([k,v])=>['Dalje · '+k,count(v)]),...Object.entries(m.blocks).map(([k,v])=>['Bllokim · '+k,count(v)])];
  get('replay-reasons').replaceChildren(reasons.length?resultTable(['Arsyeja','Raste'],reasons):el('p','Nuk ka raste.','muted'));
  const features=new Map(result.features.map(x=>[x.id,x]));
- const rows=selected.rows.slice().reverse().map(r=>{const x=features.get(r.id)||{};return [date(r.at),r.symbol,r.side,r.regime,f(x.referenceDistanceATR,2),f(r.entryGapATR,2),r.status+' · '+r.reason,pnl(r.net),f(r.mfePct,3),f(r.maePct,3)]});
- get('replay-cases').replaceChildren(resultTable(['Koha','Çifti','Ana','Regjimi','Distancë EMA/ATR','Gap/ATR','Rezultati','PNL USDT','MFE %','MAE %'],rows));
+ const rows=selected.rows.slice().reverse().map(r=>{const x=features.get(r.id)||{};return [date(r.at),r.symbol,r.side,r.regime,f(x.referenceDistanceATR,2),f(r.entryGapATR,2),r.status+' · '+r.reason,count(r.waitMinutes),r.partialDone?'PO':'—',pnl(r.net),f(r.mfePct,3),f(r.maePct,3)]});
+ get('replay-cases').replaceChildren(resultTable(['Koha','Çifti','Ana','Regjimi','Distancë EMA/ATR','Gap/ATR','Rezultati','Pritje (min)','TP1 50%','PNL USDT','MFE %','MAE %'],rows));
 }
 function render(r){
  result=r;get('replay-results').hidden=false;get('replay-detail-panel').hidden=false;
@@ -59,7 +59,7 @@ if(get('replay')){
  get('replay-cancel').onclick=async()=>{try{await api('/api/owner/replay/cancel','POST',{},8000);get('replay-status').textContent='Anulimi i Replay u kërkua. Laboratori LIVE vazhdon.';get('replay-cancel').disabled=true}catch(e){get('replay-status').textContent=e.message}};
  get('replay-variant').onchange=detail;get('replay-cost').onchange=detail;
  get('replay-download').onclick=()=>{
-  if(!result)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='replay-v10.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  if(!result)return;const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='replay-v11.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
  };
  setInterval(()=>{if(show())load()},3000);
 }
