@@ -110,3 +110,20 @@ Periudhë 20.11.2026 22:00 UTC – 20.12.2026 22:00 UTC, kapital virtual 100 USD
 - Breakout Retest V4: −0.6533 (17) / +0.0438 (18).
 - Range Reversal V4: −1.0134 (36) / −0.9911 (38).
 Kontrolli i fundit i Retest XRP: +0.0082 USDT. Kjo periudhë ishte shqyrtuar me versionin paraardhës dhe nuk është provë e pavarur për V4. Mostra e Retest është shumë e vogël dhe rezultati nuk është fitimprurësi e verifikuar.
+
+---
+
+# Versioni 0.5.0 — Testim në grup dhe kosto
+Tre strategji origjinale dhe tri të V4 ruhen si pikë krahasimi. Dy hipoteza të reja me timeframe më të gjatë:
+- Pullback 15m: EMA21/50 e drejtimit 1h dhe 15m, kthim pranë EMA21, mbyllje e qiriut 15m, delta dhe RSI. SL/TP 1.6/3.6 ATR të 15m; maximum 360 minuta.
+- Breakout 1h: qiri i mbyllur 1h me BOS, trend, volum ≥1.3× dhe delta, konfirmim drejtimi 15m. SL/TP 1.5/3.5 ATR të 1h; maximum 720 minuta.
+- Të dy variantet kërkojnë ATR/çmim ≥0.15%, objektiv bruto ≥4× koston e supozuar vajtje-ardhje dhe raport neto paraprak reward/risk ≥1.3. Qirinjtë me diapazon mbi 3 ATR, lëvizje shumë të mëdha dhe hendek në hyrje refuzohen. Stop dinamik si V4 pas mbylljes së minutës. Nuk është garanci për uljen e riskut ose fitim.
+
+Modaliteti "Testim në grup" merr 1–2 çifte, dy periudha të njëpasnjëshme (7/14/30 ditë secila) dhe 3 skenarë slippage (0.5×, 1×, 2×) me komision të pandryshuar. Baza >0 dhe ≤0.5%. Shkarkon historikun një herë për çift dhe ripërdor frames për skenarët. Çdo rast/strategji fillon me kapitalin e vet; PNL e mbledhur është shuma e simulimeve, jo kthim i një portofoli të vetëm. 30% fundore e çdo intervali ritestohet me kapital të veçantë. Ndryshimi i kostove prek edhe filtrat e hyrjes; skenarët nuk janë identikë në tregtime.
+
+Filtri kërkimor shënon "NUK KALON FILTRIN" nëse PNL e mbledhur bazë ose stres është negative. Për t'u shënuar kandidat për teste shtesë, kërkohen të paktën 50 tregtime bazë gjithsej, ≥10 në çdo rast bazë/stres, çdo rast dhe çdo 30% fundore pozitive në bazë/stres. Në rast mungese mostre shënon "MOSTËR E PAMJAFTUESHME". Këto janë pragje të zgjedhura për kërkim, jo kritere të verifikuara për gatishmëri live. Asnjë strategji nuk aktivizohet automatikisht.
+
+Procesi në server është një job njëherësh, vetëm OWNER. Nëse serveri riniset gjatë testit, nuk paraqitet job-i i vjetër si i ri; testi duhet rifilluar. Ruhet rezultati i fundit i përfunduar. Mesazhet e ndërprerjes së lidhjes me panelin janë të ndara nga rezultati i job-it. Nëse një burim historik mungon ose funding nuk është i plotë, job-i refuzohet. Historia e order book, news, OI, likuidimeve, mark-price candles, fill real dhe slippage real mbeten jashtë këtij modeli.
+
+## Provë lokale me qirinj realë
+DOGEUSDT dhe XRPUSDT, dy dritare 7-ditore 06–13 dhe 13–20 tetor 2026 UTC, kapital 100 USDT i pavarur për rast, notional 10, komision 0.05% dhe slippage 0.05/0.1/0.2% për anë. Katër raste për strategji/skenar. V5 Pullback 15m: PNL e mbledhur bazë +0.5840 USDT (21 tregtime, 4/4 raste pozitive); stres +0.0237 USDT (10 tregtime, 2/4 raste pozitive); 30% fundore stres −0.1210. Mostra nuk mjafton. Asnjë strategji nuk kaloi filtrin. Të gjitha rezultatet e tjera kishin PNL të mbledhur bazë negative. Nuk është provë për fitim real.
