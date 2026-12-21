@@ -102,7 +102,7 @@ export function createPush({dataDir,ownerEmail,contact='mailto:'+ownerEmail,getU
  const stillActive=d=>state.devices.includes(d)&&!!getUser(d.email)&&clock()-d.updatedAt<=90*DAY;
  // The target is validated again before transmission; cloud provider accepts encrypted payload.
  async function deliver(d,payload,ttl){
-  if(!external||error||!stillActive(d)||payload.kind==='news'&&!allowNews(getUser(d.email)))return {status:'NOT_SENT'};
+  if(!external||error||!stillActive(d)||(payload.kind==='news'&&!allowNews(getUser(d.email))||payload.kind==='ops'&&getUser(d.email)?.role!=='OWNER'))return {status:'NOT_SENT'};
   try{
    validateSubscription(d.subscription);
    const detail=await sender(d.subscription,JSON.stringify(payload),{vapidDetails:{subject:contact,publicKey:state.keys.publicKey,privateKey:state.keys.privateKey},TTL:ttl,urgency:'normal',timeout:10000});
@@ -138,14 +138,14 @@ export function createPush({dataDir,ownerEmail,contact='mailto:'+ownerEmail,getU
     const user=getUser(d.email);
     if(!cache.has(user.email))cache.set(user.email,getEvents(user,now));
     const seen=new Set(d.seen.filter(x=>x.at>=now-2*HOUR).map(x=>x.key));
-    const candidates=(cache.get(user.email)||[]).filter(e=>e.at>=d.enabledAt&&!seen.has(e.key)&&((e.kind==='signals'&&d.preferences.signals)||(e.kind==='news'&&d.preferences.news&&allowNews(user))));
+    const candidates=(cache.get(user.email)||[]).filter(e=>e.at>=d.enabledAt&&!seen.has(e.key)&&((e.kind==='ops'&&user.role==='OWNER')||(e.kind==='signals'&&d.preferences.signals)||(e.kind==='news'&&d.preferences.news&&allowNews(user))));
     // Combine signals in a bounded notification; never mention private balance or entry/SL.
-    const kind=candidates.some(e=>e.kind==='news')?'news':'signals';
-    const selected=candidates.filter(e=>e.kind===kind).slice(0,kind==='news'?1:5);
+    const kind=candidates.some(e=>e.kind==='ops')?'ops':candidates.some(e=>e.kind==='news')?'news':'signals';
+    const selected=candidates.filter(e=>e.kind===kind).slice(0,kind==='signals'?5:1);
     if(!selected.length)continue;
-    const body=kind==='news'?selected[0].label:selected.map(e=>e.label).join(' · ')+' · Sinjale eksperimentale';
+    const body=kind!=='signals'?selected[0].label:selected.map(e=>e.label).join(' · ')+' · Sinjale eksperimentale';
     d.lastAttemptAt=now;d.lastStatus='PENDING';d.seen=[...d.seen.filter(x=>x.at>=now-2*HOUR),...selected.map(e=>({key:e.key,at:now}))].slice(-MAX_SEEN);
-    jobs.push({d,payload:{title:kind==='news'?'Lajm makro · Scalping AI PRO':'Sinjale · Scalping AI PRO',body,kind,tag:hash(selected.map(e=>e.key).join('|')).slice(0,32),sentAt:now},ttl:kind==='news'?900:300});
+    jobs.push({d,payload:{title:kind==='ops'?'Kontroll V18 · Scalping AI PRO':kind==='news'?'Lajm makro · Scalping AI PRO':'Sinjale · Scalping AI PRO',body,kind,tag:hash(selected.map(e=>e.key).join('|')).slice(0,32),sentAt:now},ttl:kind==='signals'?300:900});
     if(jobs.length>=20)break;
    }
    if(jobs.length)write(); // Reserve before transmission: no automatic repeated notifications after failure/restart.
