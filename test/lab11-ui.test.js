@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {executionStatus} from '../engines/execution.js';
+import {VARIANTS,COSTS} from '../engines/replay.js';
+const script=readFileSync(new URL('../public/lab11.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+test('lab and draft screens render safely, show lock and do not request on behalf of subscribers',async()=>{
+ const elements=new Map(),calls=[];
+ const node=(id,text='')=>({id,textContent:text,value:'',hidden:false,disabled:false,children:[],replaceChildren(...x){this.children=x},append(...x){this.children.push(...x)}});
+ for(const m of html.matchAll(/\bid="([^"]+)"/g))elements.set(m[1],node(m[1]));
+ const g=id=>elements.get(id)||null,window={};
+ const summary=VARIANTS.filter(v=>v.id==='baseline'||v.id==='timing'||v.v11).map(v=>({id:v.id,name:v.name,costs:COSTS.map(c=>({id:c.id,net:null,closed:0,filtered:0,partial:0,profitFactor:null}))}));
+ const lab={enabled:true,external:true,sourceEnabled:true,total:0,beforeEntry:0,lateRegistered:0,pending:0,done:0,gaps:0,summary,cases:[]};
+ const scope={document:{hidden:false,getElementById:g},window,me:{role:'OWNER'},fmt:v=>v==null?'—':String(v),date:v=>v==null?'—':String(v),el:(tag,text)=>node(tag,text),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),setInterval:()=>0,api:async(url,method)=>{calls.push([url,method]);return url.includes('execution')?executionStatus({settings:{leverage:1,notional:100,dailyLossPct:10},apiConfigured:true}):lab}};
+ runInNewContext(script,scope);
+ await window.loadLab11Tab('lab11');assert.equal(g('lab11-badge').textContent,'VIRTUAL · ON');assert.equal(g('lab11-compare').children[0].rows.length,7);assert.equal(g('lab11-compare').children[0].rows[0][4],'—');
+ await window.loadLab11Tab('execution');assert.equal(g('execution-info').children[0].grid[1][1],'OFF');assert.equal(g('execution-info').children[0].grid[2][1],'OFF');
+ assert.equal(calls.length,2);scope.me.role='BASIC';await window.loadLab11Tab('lab11');await window.loadLab11Tab('execution');assert.equal(calls.length,2);
+});
