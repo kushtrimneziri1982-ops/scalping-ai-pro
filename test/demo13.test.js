@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createHmac} from 'node:crypto';
-import {createDemo13,createDemoTransport,DEMO_BASE,validateDemoInput,buildDemoPlan,demoDailyStats,summarizeDemoChecks} from '../engines/demo13.js';
+import {createDemo13,createDemoTransport,DEMO_BASE,validateDemoInput,buildDemoPlan,demoDailyStats,summarizeDemoChecks,summarizeDemoIncome} from '../engines/demo13.js';
 const env={DEMO_API_KEY:'fake-demo-key-for-test',DEMO_API_SECRET:'fake-demo-secret-for-test',DEMO_TRADING_ENABLED:'true'};
 const input={symbol:'BTCUSDT',side:'LONG',notional:100,stopLoss:990,takeProfit:1040};
 function fixture(t,overrides={}){
@@ -151,4 +151,35 @@ test('v14 OFF recovery can clear proven flat without cancelling orders',async t=
  const f=fixture(t);await f.arm();await f.d.manual(input);f.flat();const off=f.instance({...env,DEMO_TRADING_ENABLED:'false'});const start=f.calls.length;
  await off.tick();assert.equal(off.view().active.phase,'ATTENTION');assert.equal(f.algos.length,2);assert.ok(f.calls.slice(start).every(([m])=>m==='GET'));
  f.clearAlgos();f.advance(60000);await off.tick();assert.equal(off.view().active,null);assert.equal(off.view().recovery.status,'FLAT');assert.ok(f.calls.slice(start).every(([m])=>m==='GET'));
+});
+
+test('v15 account history separates trades, other flows, assets and UTC day boundaries',()=>{
+ const from=Date.UTC(2026,11,20),to=from+86400000+60000,row=(time,type,income,symbol='ETHUSDT',asset='USDT',tranId='1')=>({time,incomeType:type,income,symbol,asset,tranId,tradeId:'private',info:'private'});
+ const x=summarizeDemoIncome([
+  row(from,'REALIZED_PNL','3'),row(from,'COMMISSION','-.2'),row(from+86400000,'FUNDING_FEE','-.1'),row(to,'REALIZED_PNL','-5','BTCUSDT','USDT','2'),
+  row(to,'TRANSFER','100','','USDT'),row(to,'COMMISSION','-.01','ETHUSDT','BNB','2')
+ ],from,to);
+ assert.equal(x.complete,true);assert.equal(x.nonUsdt,1);assert.equal(x.days.length,2);assert.equal(x.days[0].net,2.8);
+ assert.ok(Math.abs(x.totals.net+2.3)<1e-8);assert.equal(x.totals.other,100);
+ assert.equal(x.symbols.find(s=>s.symbol==='BTCUSDT').net,-5);
+ assert.ok(!JSON.stringify(x).includes('private'));assert.ok(!JSON.stringify(x).includes('tranId'));
+ assert.equal(x.rows[0].time,to);
+});
+test('v15 capped, malformed, duplicate and out-of-range history never reports fabricated totals',()=>{
+ const from=Date.UTC(2026,0,1),to=from+60000,row={time:from,asset:'USDT',income:'1',incomeType:'REALIZED_PNL',symbol:'BTCUSDT',tranId:'1'};
+ for(const r of [[row,row],[{...row,time:to+1}],[{...row,income:'bad'}],Array.from({length:1000},(_,i)=>({...row,tranId:String(i)}))]){
+  const x=summarizeDemoIncome(r,from,to);assert.equal(x.complete,false);assert.equal(x.totals,null);assert.deepEqual(x.days,[]);
+ }
+ assert.throws(()=>summarizeDemoIncome(null,from,to));
+ const empty=summarizeDemoIncome([],from,to);assert.equal(empty.complete,true);assert.equal(empty.totals.net,0);
+});
+test('v15 history reads one bounded Demo income query, ignores write flag and blocks active/armed cases',async t=>{
+ const f=fixture(t);f.options.data={income:[{time:f.clock(),incomeType:'REALIZED_PNL',income:'-1920.37',asset:'USDT',symbol:'ETHUSDT'}]};
+ const off=f.instance({...env,DEMO_TRADING_ENABLED:'false'}),h=await off.incomeHistory({days:3});
+ assert.equal(h.totals.net,-1920.37);assert.equal(h.days.length,3);assert.equal(off.view().dailyAttempts,0);
+ assert.deepEqual(f.calls,[['GET','/fapi/v1/income',{startTime:Date.UTC(2025,11,30),endTime:f.clock(),limit:1000}]]);
+ await assert.rejects(off.incomeHistory({days:3}),/15 sekonda/);await assert.rejects(off.incomeHistory({days:14}),/Zgjidh/);
+ f.options.data={income:[]};await f.arm();await assert.rejects(f.d.incomeHistory({days:1}),/çaktivizo hyrjet/);
+ await f.d.manual(input);await assert.rejects(f.d.incomeHistory({days:1}),/Përfundo rastin/);
+ assert.equal(f.entries().length,1);
 });

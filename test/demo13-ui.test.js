@@ -10,7 +10,9 @@ test('Demo UI gated to owner, buttons locked until configure/test/arm',async()=>
  for(const m of html.matchAll(/\bid="([^"]+)"/g))nodes.set(m[1],node(m[1]));
  const g=id=>nodes.get(id)||null,window={setInterval:()=>{},confirm:()=>true};
  let d={configured:false,ready:false,external:true,writeEnabled:false,busy:false,arm:null,lastTest:null,lastCheck:null,active:null,dailyAttempts:0,maxDailyAttempts:3,journal:[],execution:false};
- const scope={document:{hidden:false,getElementById:g},window,me:{role:'OWNER'},fmt:v=>String(v),date:v=>v==null?'—':String(v),el:(tag,text)=>node(tag,text),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),api:async(url,method)=>{calls.push([url,method]);return d}};
+ const history={checkedAt:3,from:1,to:3,received:1,validRows:1,invalid:0,duplicate:0,capped:false,nonUsdt:0,complete:true,totals:{realized:-100,commission:-1,funding:-1,net:-102,other:0},days:[],symbols:[],types:[],rows:[]};
+ g('demo15-days').value='3';
+ const scope={document:{hidden:false,getElementById:g},window,me:{role:'OWNER'},fmt:v=>String(v),date:v=>v==null?'—':String(v),el:(tag,text)=>node(tag,text),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),api:async(url,method)=>{calls.push([url,method]);return url.endsWith('/history')?history:d}};
  runInNewContext(script,scope);
  await window.loadDemo13();assert.equal(g('demo13-badge').textContent,'DEMO · OFF');assert.equal(g('demo13-test').disabled,true);assert.equal(g('demo13-arm-auto').disabled,true);
  d={...d,configured:true,ready:true,writeEnabled:true};await window.loadDemo13();assert.equal(g('demo13-test').disabled,false);assert.equal(g('demo13-send').disabled,true);
@@ -19,5 +21,6 @@ test('Demo UI gated to owner, buttons locked until configure/test/arm',async()=>
  d={...d,arm:null,active:{phase:'ATTENTION',symbol:'BTCUSDT',side:'LONG'}};await window.loadDemo13();assert.equal(g('demo13-send').disabled,true);assert.equal(g('demo13-close').disabled,false);
  d={...d,active:null,lastTest:null,lastTestError:{at:2,message:'Kufiri ditor'},lastDiagnostic:{symbol:'ETHUSDT',at:2,resetAt:86400000,leverage:5,passed:false,quote:{fresh:true,bid:1,ask:1,mark:1,spreadPct:0},filters:{minNotional:5,stepSize:.001},daily:{realizedPnl:-11,commission:-1,funding:0,net:-12,limit:10,remaining:0,records:3},checks:[{label:'Kufiri ditor',status:'BLOCKED',detail:'-12'}],errors:{}}};
  await window.loadDemo13();assert.match(g('demo13-test-status').textContent,/TESTI U BLLOKUA/);assert.equal(g('demo13-diagnostics').children[2].grid.find(([label])=>label==='Leverage Demo')[1],'5x');assert.equal(g('demo13-diagnostics').children[3].grid.find(([label])=>label==='PNL neto sot')[1],'-12');
+ assert.equal(g('demo15-history').disabled,false);await g('demo15-history').onclick();assert.equal(g('demo15-export').disabled,false);assert.match(g('demo15-history-status').textContent,/1 regjistrime/);assert.equal(g('demo15-history-report').children[2].grid.find(([l])=>l==='PNL neto USDT')[1],'-102');
  const n=calls.length;scope.me.role='SUBSCRIBER';await window.loadDemo13();assert.equal(calls.length,n);
 });
