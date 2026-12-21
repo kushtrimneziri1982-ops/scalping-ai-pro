@@ -27,7 +27,9 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/calendar')).status,401);
  assert.equal((await request('/api/owner/replay')).status,401);assert.equal((await request('/api/owner/replay/report')).status,401);assert.equal((await request('/replay.js')).status,200);
  assert.equal((await request('/insights.js')).status,200);
- const health=await(await request('/health')).json();assert.equal(health.version,'0.11.0');assert.equal(health.execution,false);
+ for(const route of ['/api/owner/portfolio12','/api/owner/portfolio12/report','/api/owner/quality12'])assert.equal((await request(route)).status,401);
+ assert.equal((await request('/portfolio12.js')).status,200);
+ const health=await(await request('/health')).json();assert.equal(health.version,'0.12.0');assert.equal(health.execution,false);
  const manifestResponse=await request('/manifest.webmanifest');assert.match(manifestResponse.headers.get('content-type'),/application\/manifest\+json/);
  const manifest=await manifestResponse.json();assert.equal(manifest.display,'standalone');
  for(const icon of manifest.icons){const r=await request(icon.src);assert.equal(r.headers.get('content-type'),'image/png');const png=Buffer.from(await r.arrayBuffer());const [w,h]=icon.sizes.split('x').map(Number);assert.equal(png.readUInt32BE(16),w);assert.equal(png.readUInt32BE(20),h)}
@@ -45,6 +47,11 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/lab11','POST',{enabled:true},owner)).status,403);
  assert.equal((await request('/api/owner/lab11','POST',{enabled:true},owner,who.csrf)).status,503);
  assert.equal((await request('/api/owner/lab11/report','GET',null,owner)).status,200);
+ const portfolio=await(await request('/api/owner/portfolio12','GET',null,owner)).json();assert.equal(portfolio.enabled,false);assert.equal(portfolio.execution,false);assert.equal(portfolio.books.length,7);
+ assert.equal((await request('/api/owner/portfolio12','POST',{enabled:true},owner)).status,403);
+ assert.equal((await request('/api/owner/portfolio12','POST',{enabled:true},owner,who.csrf)).status,503);
+ assert.equal((await request('/api/owner/portfolio12/report','GET',null,owner)).status,200);
+ const quality=await(await request('/api/owner/quality12','GET',null,owner)).json();assert.equal(quality.collector.sampleCount,56);assert.equal(quality.execution,false);
  const locked=await(await request('/api/owner/execution','GET',null,owner)).json();assert.equal(locked.mode,'DRAFT_ONLY');assert.equal(locked.manual,false);assert.equal(locked.automatic,false);
  assert.equal((await request('/api/owner/execution/draft','POST',{symbol:'BTCUSDT',side:'LONG',stopLoss:40000,takeProfit:50000},owner)).status,403);
  assert.equal((await request('/api/owner/execution/activate','POST',{enabled:true},owner,who.csrf)).status,404);
@@ -94,7 +101,8 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/orders','POST',{},owner,who.csrf)).status,404);
  assert.equal((await request('/api/owner/users','POST',{email:'basic@example.com',password:'subscriber-pass-123',plan:'BASIC',days:30},owner,who.csrf)).status,201);
  const b=await request('/api/login','POST',{email:'basic@example.com',password:'subscriber-pass-123'});assert.equal(b.status,200);const subscriber=b.headers.get('set-cookie').split(';')[0];
- const sub=await(await request('/api/me','GET',null,subscriber)).json();assert.equal(sub.role,'SUBSCRIBER');
+ for(const route of ['/api/owner/portfolio12','/api/owner/portfolio12/report','/api/owner/quality12'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
+ const sub=await(await request('/api/me','GET',null,subscriber)).json();assert.equal(sub.role,'SUBSCRIBER');assert.equal((await request('/api/owner/portfolio12','POST',{enabled:true},subscriber,sub.csrf)).status,403);
  for(const route of ['/api/owner/lab11','/api/owner/lab11/report','/api/owner/execution'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
  for(const route of ['/api/owner/lab11','/api/owner/execution/draft'])assert.equal((await request(route,'POST',{},subscriber,sub.csrf)).status,403);
 
