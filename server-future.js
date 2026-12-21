@@ -107,6 +107,10 @@ try{executionModule=await import('./engines/execution.js')}catch{console.error('
 let portfolio12=null,quality12=null;
 try{const mod=await import('./engines/portfolio12.js');portfolio12=mod.createPortfolio12({dataDir,source:()=>{const r=lab11?.report();return r?{...r,enabled:r.enabled&&research.view().enabled}:null},external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Portfolio V12 unavailable; collection continues.')}
 try{const mod=await import('./engines/quality12.js');quality12=mod.createQuality12({dataDir,source:()=>research.view()})}catch{console.error('Quality V12 unavailable; collection continues.')}
+// Optional signed DEMO-only transport, never awaited by market or research.
+let demo13=null;
+try{const mod=await import('./engines/demo13.js');demo13=mod.createDemo13({dataDir,source:snapshot})}catch{console.error('Demo V13 unavailable; collection continues.')}
+
 
 
  // v0.9 research views are optional. Missing files never stop existing research.
@@ -136,13 +140,13 @@ function deviceId(req){
  return /^[a-f0-9]{48}$/.test(id||'')&&signed('push:'+id)===sig?id:null;
 }
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.png':'image/png'};
-const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/lab11.js','/portfolio12.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
+const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/lab11.js','/portfolio12.js','/demo13.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
  if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));if(!fs.existsSync(target))return json(res,404,{error:'Skedari mungon'});res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-store',...(pathname==='/sw.js'?{'Service-Worker-Allowed':'/'}:{})});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.12.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.13.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
  if(req.method==='POST'&&pathname==='/api/login'){
  const ip=req.socket.remoteAddress||'unknown',now=Date.now(),recent=(attempts.get(ip)||[]).filter(x=>x>now-600000);if(recent.length>=15)return json(res,429,{error:'Provo më vonë'});
  recent.push(now);attempts.set(ip,recent);
@@ -186,6 +190,27 @@ const server=http.createServer(async(req,res)=>{
  return json(res,200,result)
  }
  if(u.role!=='OWNER')return json(res,403,{error:'Vetëm pronari ka akses'});
+ if(req.method==='GET'&&pathname==='/api/owner/demo13'){
+  if(!demo13)return json(res,503,{error:'Moduli Demo mungon'});return json(res,200,demo13.view());
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/demo13/report'){
+  if(!demo13)return json(res,503,{error:'Moduli Demo mungon'});return json(res,200,demo13.report(),{'Content-Disposition':'attachment; filename="demo-v13.json"'});
+ }
+ if(req.method==='POST'&&['inspect','test','arm','disarm','manual','reconcile','close'].some(a=>pathname==='/api/owner/demo13/'+a)){
+  if(!demo13)return json(res,503,{error:'Moduli Demo mungon'});
+  const x=await body(req),action=pathname.split('/').at(-1);
+  try{
+   let r;
+   if(action==='inspect')r=await demo13.inspect();
+   if(action==='test')r=await demo13.testOrder(x);
+   if(action==='arm')r=demo13.armMode(x);
+   if(action==='disarm')r=demo13.disarm();
+   if(action==='manual'){if(x.confirm!=='SEND DEMO')return json(res,400,{error:'Kërkohet konfirmimi Demo'});r=await demo13.manual(x)}
+   if(action==='reconcile')r=await demo13.reconcile(false);
+   if(action==='close'){if(x.confirm!=='CLOSE DEMO')return json(res,400,{error:'Kërkohet konfirmimi Demo'});r=await demo13.reconcile(true)}
+   return json(res,200,r);
+  }catch(e){return json(res,400,{error:e.message})}
+ }
  if(req.method==='GET'&&pathname==='/api/owner/portfolio12'){
   if(!portfolio12)return json(res,503,{error:'Portofoli V12 mungon'});return json(res,200,portfolio12.view());
  }
@@ -347,7 +372,7 @@ const server=http.createServer(async(req,res)=>{
  return json(res,404,{error:'Nuk u gjet'});
  }catch(e){return json(res,400,{error:'Kërkesa dështoi. Kontrollo të dhënat.'})}
 });
-server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.12.0 running; execution disabled'));
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.13.0 running; live execution disabled'));
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
  cycle().catch(()=>{});refreshNews();
@@ -355,6 +380,7 @@ if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  // No writes to research state or await inside its collection. Low-rate independent V11 timer.
  if(lab11){setTimeout(()=>lab11.tick().catch(()=>{}),5000).unref();setInterval(()=>lab11.tick().catch(()=>{}),10000).unref();}
  if(portfolio12){const capture=()=>{try{portfolio12.tick()}catch{}};setTimeout(capture,6000).unref();setInterval(capture,5000).unref()}
+ if(demo13)setInterval(()=>demo13.tick().catch(()=>{}),10000).unref();
  setInterval(()=>{if(research.feed.enabled)research.feed.tick()},5000).unref();
  setInterval(()=>cycle().catch(()=>{}),Math.max(60000,Number(process.env.SCAN_INTERVAL_MS)||120000));
  setInterval(refreshNews,15*60000);

@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const script=readFileSync(new URL('../public/demo13.js',import.meta.url),'utf8');
+test('Demo UI gated to owner, buttons locked until configure/test/arm',async()=>{
+ const nodes=new Map(),calls=[];
+ const node=(id,text='')=>({id,textContent:text,hidden:false,disabled:false,children:[],replaceChildren(...x){this.children=x},reportValidity:()=>true});
+ for(const m of html.matchAll(/\bid="([^"]+)"/g))nodes.set(m[1],node(m[1]));
+ const g=id=>nodes.get(id)||null,window={setInterval:()=>{},confirm:()=>true};
+ let d={configured:false,ready:false,external:true,writeEnabled:false,busy:false,arm:null,lastTest:null,lastCheck:null,active:null,dailyAttempts:0,maxDailyAttempts:3,journal:[],execution:false};
+ const scope={document:{hidden:false,getElementById:g},window,me:{role:'OWNER'},fmt:v=>String(v),date:v=>v==null?'—':String(v),el:(tag,text)=>node(tag,text),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),api:async(url,method)=>{calls.push([url,method]);return d}};
+ runInNewContext(script,scope);
+ await window.loadDemo13();assert.equal(g('demo13-badge').textContent,'DEMO · OFF');assert.equal(g('demo13-test').disabled,true);assert.equal(g('demo13-arm-auto').disabled,true);
+ d={...d,configured:true,ready:true,writeEnabled:true};await window.loadDemo13();assert.equal(g('demo13-test').disabled,false);assert.equal(g('demo13-send').disabled,true);
+ d={...d,lastTest:{at:1,plan:{symbol:'BTCUSDT',side:'LONG'}}};await window.loadDemo13();assert.equal(g('demo13-arm-auto').disabled,false);assert.equal(g('demo13-arm-manual').disabled,false);
+ d={...d,arm:{mode:'MANUAL',expiresAt:100}};await window.loadDemo13();assert.equal(g('demo13-send').disabled,false);assert.equal(g('demo13-arm-auto').disabled,true);assert.equal(g('demo13-stop').disabled,false);
+ d={...d,arm:null,active:{phase:'ATTENTION',symbol:'BTCUSDT',side:'LONG'}};await window.loadDemo13();assert.equal(g('demo13-send').disabled,true);assert.equal(g('demo13-close').disabled,false);
+ const n=calls.length;scope.me.role='SUBSCRIBER';await window.loadDemo13();assert.equal(calls.length,n);
+});
