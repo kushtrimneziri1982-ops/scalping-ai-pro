@@ -127,3 +127,22 @@ Procesi në server është një job njëherësh, vetëm OWNER. Nëse serveri rin
 
 ## Provë lokale me qirinj realë
 DOGEUSDT dhe XRPUSDT, dy dritare 7-ditore 06–13 dhe 13–20 tetor 2026 UTC, kapital 100 USDT i pavarur për rast, notional 10, komision 0.05% dhe slippage 0.05/0.1/0.2% për anë. Katër raste për strategji/skenar. V5 Pullback 15m: PNL e mbledhur bazë +0.5840 USDT (21 tregtime, 4/4 raste pozitive); stres +0.0237 USDT (10 tregtime, 2/4 raste pozitive); 30% fundore stres −0.1210. Mostra nuk mjafton. Asnjë strategji nuk kaloi filtrin. Të gjitha rezultatet e tjera kishin PNL të mbledhur bazë negative. Nuk është provë për fitim real.
+
+---
+
+# Versioni 0.6.0 — Konfirmimi 4h dhe validim më i gjerë historik
+Tetë strategjitë e V5 mbeten pikë krahasimi pa ndryshuar rregullat. Dy hipoteza të reja:
+- Breakout 1h + Trend 4h: ruan sinjalin dhe rregullat SL/TP/hold të Breakout 1h të V5; lejon hyrjen vetëm kur ka konfirmim drejtimi nga EMA20/50 e 4h dhe çmimi, me diferencë EMA ≥0.5 ATR të 4h.
+- Breakout 4h: mbyllja e qiriut 4h përtej maksimumit/minimumit të 20 qirinjve të mëparshëm, trend 4h, volum ≥1.3×, delta, konfirmim 1h dhe trup qiriu ≥0.4 ATR. SL/TP 1.4/3.5 ATR të 4h; kohë maksimale 24h, reward/risk neto ≥1.3, objektivi bruto ≥4× kostot e supozuara. Këta janë parametra fiks eksperimentalë, jo parametra të optimizuar.
+- Qirinjtë 4h agregohen vetëm në intervale të plota të orës UTC. Treguesit përdorin 56 qirinj 4h të mbyllur. EMA50 dhe ATR14 në 4h kanë këtë warmup të kufizuar; për 5m/15m/1h warmup-i i mëparshëm nuk ndryshon. Asnjë qiri i ardhshëm nuk lejohet në sinjal. Ekzekutimi virtual fillon në minutën pas sinjalit.
+- Testim në grup: 2 ose 4 periudha × 7/14/30 ditë për çift (maksimum 120 ditë, 2 çifte). Shkarkimi dhe llogaritja e frames ripërdoren midis skenarëve të kostove. Funding historik me deri 6 faqe dhe verifikim të vazhdimësisë. Burimet e tjera historike mbeten të njëjta.
+- Kthimi mesatar normalizohet sipas kapitalit të çdo rasti, jo duke e konsideruar totalin si fitim të një portofoli të vetëm. Tregohet rasti me PNL më të dobët, minimumi i tregtimeve dhe numri i segmenteve 30% që rezultojnë pozitive. Filtri kërkimor i V5 mbetet i njëjtë; nuk zgjedh strategji për tregtim real.
+- Pamja tregon intervalin UTC të planifikuar para nisjes, numrin e periudhave dhe rezultatet e tyre. Data fundore e zgjedhur është ekskluzive në 00:00 UTC. Parametrat e formës ruhen lokalisht.
+- Testet mund të zgjasin disa minuta, veçanërisht 120 ditë × 2 çifte; mund të konsumojnë burimet e hostimit. Asnjë pozicion real, ndryshim API key, apo pagesë nuk kryhet nga ky modul.
+
+## Prova lokale V6 me qirinj realë
+BTCUSDT dhe ETHUSDT, 25.07.2026 00:00 – 22.08.2026 00:00 UTC. Katër periudha 7-ditore për secilin çift (8 raste), kapital 1000 dhe notional 100 USDT për rast, komision 0.05% dhe slippage bazë 0.1% për anë.
+- Breakout 1h V5: PNL i mbledhur bazë +0.0184 USDT (10 tregtime), stres −1.8425 USDT.
+- Breakout 1h + Trend 4h V6: bazë +1.3794 USDT (6 tregtime), stres −1.8425 USDT.
+- Breakout 4h V6: bazë +3.0700 USDT (3 tregtime, vetëm 1 nga 8 raste pozitive), stres +2.9256 USDT.
+Asnjë strategji nuk kaloi filtrin. Mostra e vogël dhe mungesa e qëndrueshmërisë ndërmjet rasteve nuk provojnë avantazh tregtimi. Nuk është test i ekzekutimit real.
