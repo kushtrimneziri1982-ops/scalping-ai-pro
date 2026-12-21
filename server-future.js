@@ -99,6 +99,11 @@ function publicSignals(plan){
 // Independent manual replay job; never awaits in the live collector or scanner.
 let replayModule=null,replayJob={status:'IDLE'},replayResult=null,replayCancel=false,lastReplayStart=0;
 try{replayModule=await import('./engines/replay.js')}catch{console.error('Replay unavailable; collection continues.')}
+// Independent V11 registry. The original research archive is read, never written here.
+let lab11=null,executionModule=null;
+try{const mod=await import('./engines/lab11.js');lab11=mod.createLab11({dataDir,source:()=>research.report(),external:process.env.DISABLE_EXTERNAL_DATA!=='true',otherBusy:()=>replayJob.status==='RUNNING'||backtestJob.status==='RUNNING'})}catch{console.error('Lab V11 unavailable; collection continues.')}
+try{executionModule=await import('./engines/execution.js')}catch{console.error('Execution drafts unavailable; collection continues.')}
+
  // v0.9 research views are optional. Missing files never stop existing research.
 let insightsModule=null,insights=null,calendarModule=null,calendar=null;
 try{insightsModule=await import('./engines/insights.js');insights=insightsModule.createInsights({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Insights unavailable; collection continues.')}
@@ -126,13 +131,13 @@ function deviceId(req){
  return /^[a-f0-9]{48}$/.test(id||'')&&signed('push:'+id)===sig?id:null;
 }
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.png':'image/png'};
-const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
+const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/lab11.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
  if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));if(!fs.existsSync(target))return json(res,404,{error:'Skedari mungon'});res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-store',...(pathname==='/sw.js'?{'Service-Worker-Allowed':'/'}:{})});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.10.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.11.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
  if(req.method==='POST'&&pathname==='/api/login'){
  const ip=req.socket.remoteAddress||'unknown',now=Date.now(),recent=(attempts.get(ip)||[]).filter(x=>x>now-600000);if(recent.length>=15)return json(res,429,{error:'Provo më vonë'});
  recent.push(now);attempts.set(ip,recent);
@@ -176,10 +181,38 @@ const server=http.createServer(async(req,res)=>{
  return json(res,200,result)
  }
  if(u.role!=='OWNER')return json(res,403,{error:'Vetëm pronari ka akses'});
+ if(req.method==='GET'&&pathname==='/api/owner/lab11'){
+  if(!lab11)return json(res,503,{error:'Moduli V11 mungon'});return json(res,200,lab11.view());
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/lab11/report'){
+  if(!lab11)return json(res,503,{error:'Moduli V11 mungon'});return json(res,200,lab11.report(),{'Content-Disposition':'attachment; filename="lab-v11.json"'});
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/lab11'){
+  if(!lab11)return json(res,503,{error:'Moduli V11 mungon'});const x=await body(req);
+  if(typeof x.enabled!=='boolean')return json(res,400,{error:'Vlerë jo e vlefshme'});
+  if(x.enabled&&process.env.DISABLE_EXTERNAL_DATA==='true')return json(res,503,{error:'Të dhënat e jashtme janë të çaktivizuara'});
+  if(x.enabled&&!research.view().enabled)return json(res,409,{error:'Aktivizo më parë Laboratorin LIVE'});
+  try{const r=lab11.toggle(x.enabled);if(x.enabled)lab11.tick().catch(()=>{});return json(res,200,r)}catch(e){return json(res,503,{error:e.message})}
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/execution'){
+  if(!executionModule)return json(res,503,{error:'Moduli i projekt-urdhrave mungon'});return json(res,200,executionModule.executionStatus({settings:db.settings,apiConfigured:!!process.env.BINANCE_API_KEY&&!!process.env.BINANCE_API_SECRET,external:process.env.DISABLE_EXTERNAL_DATA!=='true'}));
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/execution/draft'){
+  if(!executionModule)return json(res,503,{error:'Moduli i projekt-urdhrave mungon'});
+  const input=validatePreviewInput(await body(req));
+  if(previewBusy||Date.now()-lastManualPreview<10000)return json(res,429,{error:'Prit 10 sekonda për kontrollin tjetër'});
+  previewBusy=true;lastManualPreview=Date.now();
+  const generation=autoGeneration;
+  try{
+   const result=await preview(input,{...db.settings});
+   if(generation!==autoGeneration)return json(res,409,{error:'Konfigurimi ndryshoi; kontrollo përsëri'});
+   return json(res,200,executionModule.buildExecutionDraft(result));
+  }finally{previewBusy=false}
+ }
  if(req.method==='GET'&&pathname==='/api/owner/replay')return json(res,200,{...replayJob,available:!!replayModule,execution:false});
  if(req.method==='GET'&&pathname==='/api/owner/replay/report'){
   if(!replayResult||replayJob.status!=='DONE')return json(res,404,{error:'Nuk ka raport të përfunduar'});
-  return json(res,200,replayResult,{'Content-Disposition':'attachment; filename="replay-v10.json"'});
+  return json(res,200,replayResult,{'Content-Disposition':'attachment; filename="replay-v11.json"'});
  }
  if(req.method==='POST'&&pathname==='/api/owner/replay/cancel'){
   if(replayJob.status!=='RUNNING')return json(res,409,{error:'Nuk ka test në proces'});
@@ -189,7 +222,7 @@ const server=http.createServer(async(req,res)=>{
   if(!replayModule)return json(res,503,{error:'Moduli Replay mungon'});
   let options;try{options=replayModule.validateReplay(await body(req))}catch(e){return json(res,400,{error:e.message})}
   if(process.env.DISABLE_EXTERNAL_DATA==='true')return json(res,503,{error:'Të dhënat e jashtme janë të çaktivizuara'});
-  if(replayJob.status==='RUNNING'||backtestJob.status==='RUNNING'||Date.now()-lastReplayStart<30000)return json(res,429,{error:'Prit përfundimin e testit tjetër ose 30 sekonda'});
+  if(replayJob.status==='RUNNING'||backtestJob.status==='RUNNING'||lab11?.isBusy()||Date.now()-lastReplayStart<30000)return json(res,429,{error:'Prit përfundimin e testit tjetër ose 30 sekonda'});
   const rows=structuredClone(research.report().observations),now=Date.now();
   lastReplayStart=now;replayCancel=false;replayResult=null;
   replayJob={status:'RUNNING',startedAt:now,options,completed:0,total:0};
@@ -236,7 +269,7 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==='POST'&&pathname==='/api/owner/backtest'){
   let options;try{const input=await body(req);options=input.mode==='batch'?validateBatch(input):validateBacktest(input)}catch(e){return json(res,400,{error:e.message})}
   if(process.env.DISABLE_EXTERNAL_DATA==='true')return json(res,503,{error:'Të dhënat e jashtme janë të çaktivizuara'});
-  if(backtestJob.status==='RUNNING'||replayJob.status==='RUNNING'||Date.now()-lastBacktestStart<30000)return json(res,429,{error:'Prit përfundimin e testit ose 30 sekonda'});
+  if(backtestJob.status==='RUNNING'||replayJob.status==='RUNNING'||lab11?.isBusy()||Date.now()-lastBacktestStart<30000)return json(res,429,{error:'Prit përfundimin e testit ose 30 sekonda'});
   lastBacktestStart=Date.now();backtestJob={status:'RUNNING',startedAt:lastBacktestStart,options,progress:0,stage:'Përgatitja'};
   const started=lastBacktestStart;
   db.backtestPending={startedAt:started,options};
@@ -293,11 +326,13 @@ const server=http.createServer(async(req,res)=>{
  return json(res,404,{error:'Nuk u gjet'});
  }catch(e){return json(res,400,{error:'Kërkesa dështoi. Kontrollo të dhënat.'})}
 });
-server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.10.0 running; execution disabled'));
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.11.0 running; execution disabled'));
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
  cycle().catch(()=>{});refreshNews();
  research.tick().catch(()=>{});setInterval(()=>research.tick().catch(()=>{}),RESEARCH_INTERVAL);
+ // No writes to research state or await inside its collection. Low-rate independent V11 timer.
+ if(lab11){setTimeout(()=>lab11.tick().catch(()=>{}),5000).unref();setInterval(()=>lab11.tick().catch(()=>{}),10000).unref();}
  setInterval(()=>{if(research.feed.enabled)research.feed.tick()},5000).unref();
  setInterval(()=>cycle().catch(()=>{}),Math.max(60000,Number(process.env.SCAN_INTERVAL_MS)||120000));
  setInterval(refreshNews,15*60000);
