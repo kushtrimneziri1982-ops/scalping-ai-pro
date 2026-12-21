@@ -1,4 +1,4 @@
-# Scalping AI PRO — versioni 0.2.1
+# Scalping AI PRO — versioni 0.7.0
 Projekt i veçantë Node.js (22+), i destinuar për GitHub + Railway. Nuk modifikon Crypto Signal AI. Nuk ka varësi npm me pagesë.
 
 ## Çfarë funksionon
@@ -146,3 +146,82 @@ BTCUSDT dhe ETHUSDT, 25.07.2026 00:00 – 22.08.2026 00:00 UTC. Katër periudha 
 - Breakout 1h + Trend 4h V6: bazë +1.3794 USDT (6 tregtime), stres −1.8425 USDT.
 - Breakout 4h V6: bazë +3.0700 USDT (3 tregtime, vetëm 1 nga 8 raste pozitive), stres +2.9256 USDT.
 Asnjë strategji nuk kaloi filtrin. Mostra e vogël dhe mungesa e qëndrueshmërisë ndërmjet rasteve nuk provojnë avantazh tregtimi. Nuk është test i ekzekutimit real.
+
+
+## v0.7.0 — Laboratori LIVE, matje prospektive
+
+Rezultatet e v0.6 për BTC/ETH, 24 qershor–22 tetor 2026, nuk dhanë
+strategji që e kaloi filtrin. Ky version nuk optimizon më parametrat e
+backtest-it mbi të njëjtat periudha. Të 10 strategjitë ruhen të pandryshuara.
+Moduli i ri është OWNER-only, OFF në instalim të parë dhe kontrollohet
+me Aktivizo/Ndalo mbledhjen. Përdor vetëm të dhëna publike; nuk dërgon
+urdhra, nuk përdor bilancin dhe nuk ndryshon lejet në Binance.
+
+### Burimet dhe përkufizimet
+
+- Çdo minutë, fotografi REST e 20 niveleve të para të order book për
+  BTCUSDT/ETHUSDT; vlera USDT, bid/ask, spread relativ ndaj mesit, imbalance
+  (bidUSDT-askUSDT)/(bidUSDT+askUSDT). Nuk identifikon individë apo urdhra
+  të fshehur, nuk mat book-un e plotë dhe një snapshot nuk zbulon spoofing.
+- Open Interest në njësi të monedhës dhe ndryshimi % kundrejt matjes së
+  mëparshme jo më të vjetër se 2 minuta; funding i publikuar, mark/index,
+  koha e funding-ut pasues. Kur burimi është i vjetruar, fusha mbetet null.
+- CVD me bazë 60 qirinj të mbyllur 1m (sum(2*takerBuyBase-volume)), jo një
+  stream i çdo trade dhe jo CVD i gjithë historikut; volum total dhe taker
+  buy %. Kontrollohen vazhdimësia, mbyllja dhe kohët e qirinjve.
+- Pearson i 60 kthimeve logaritmike 5m BTC/ETH me kohë të njëjta. Nuk
+  provon shkakësi, parashikim apo korrelacion me të gjitha monedhat.
+- WebSocket publik i Binance me rrugëzim /market për @forceOrder dhe
+  @markPrice@1s si heartbeat. Vlera e marrë: z (sasi e ekzekutuar) * ap
+  (çmim mesatar). SELL = likuidim LONG, BUY = likuidim SHORT. Feed-i
+  është i kampionuar (jo çdo likuidim); mund të ketë nënnumërim, dublikata,
+  boshllëqe në rrjet. Matja e dritares 60s shfaqet vetëm kur heartbeat
+  është i vazhdueshëm të paktën një minutë. Zero nënkupton asnjë
+  ngjarje të marrë në dritare, jo mungesë likuidimesh në treg.
+- Federal Reserve RSS (ekzistues) dhe BLS (RSS treguesit kryesorë, Atom CPI dhe punësimi, shtuar), kontroll çdo
+  ~15 minuta; tituj, koha e publikimit, koha e parë e vëzhgimit. Nuk
+  kanë sentiment AI, kalendar të plotë makro, lajme të gjithë kriptove,
+  on-chain ose të dhëna premium. Kalendar zyrtar: https://www.bls.gov/schedule/
+- Burimet: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/market-data
+  dhe https://developers.binance.com/en/docs/products/derivatives-trading-usds-futures/websocket-market-streams/Important-WebSocket-Change-Notice
+  ; https://www.bls.gov/feed/ . Disponueshmëria në Railway duhet
+  verifikuar nga pronari; një lidhje publike nuk provon leje tregtimi.
+
+### Matja e sinjaleve (jo tregtim real apo strategji e 11-të)
+
+Regjistrohen vetëm sinjalet LONG/SHORT të reja për BTC/ETH kur ato janë
+pjesë e skanimit normal të tregut, pas aktivizimit. Nuk importohen sinjalet
+e vjetra. Identiteti: simbol + mbyllja 5m (një regjistrim). Nëse skaneri
+jep WAIT, nuk krijohet rast. Bashkëngjiten, kur janë të disponueshme,
+matja e fundit e laboratorit e marrë përpara sinjalit dhe deri katër
+tituj makro të parë më parë brenda 24 orëve. Të dhënat e reja nuk
+ndryshojnë formulën ekzistuese të skanerit dhe nuk gjenerojnë vetë
+sinjale të reja: mbledhim evidencë për analizë të mëvonshme.
+
+Hyrje virtuale: hapja e minutës së plotë pas regjistrimit, me slippage
+të pafavorshëm. Nëse hyrja është jashtë intervalit SL–TP2, përjashtohet.
+SL/TP2 fiks në sinjal; kur preken të dy brenda një minute, SL i pari.
+Gap negativ në SL: hapja më e pafavorshme. Dalje pas 60 minutash
+nëse nuk është prekur SL/TP. Vetëm qirinj të mbyllur e të vazhdueshëm.
+Komision i supozuar 0.05% dhe slippage 0.1% për anë; funding REST historik
+(kohë dhe mark price) pas daljes. Në rast mungese të të dhënave nuk
+sajohet rezultat dhe pas 24 orësh mund të përjashtohet si DATA_GAP.
+Funding në kufirin e kohës së daljes intra-minute është përafrim.
+100 USDT notional virtual për rast, x1; pa kufizime të portofolit,
+madhësi minimale të kontratës ose simulim order book/fill. Rastet mund
+të mbivendosen. Shuma e PNL nuk është kthim i një portofoli të përbashkët.
+Këto rezultate nuk autorizojnë tregtim dhe nuk garantojnë fitim.
+
+### Ruajtja dhe shfrytëzimi
+
+Skedar i veçantë research.json (atomik) dhe research-YYYY-MM-DD.ndjson
+(shtohen matjet, max 6 MiB/ditë). Mbajtje deri 14 ditë të mëparshme
+plus ditën aktuale për arkivin ditor, deri 2000 sinjale/14 ditë dhe 100
+tituj/14 ditë për raportin. Pas rinisjes vazhdon vetëm nëse ishte ON;
+mbledhja mbetet OFF nëse burimet e jashtme janë të çaktivizuara.
+Nëse ka gabim leximi të skedarit, nuk mbishkruhet. Mos fshi Volume.
+Kur ndalet, ndalen edhe vlerësimet; boshllëqet nuk plotësohen artificialisht.
+Arkivi ditor dhe raporti JSON shkarkohen vetëm pas hyrjes OWNER.
+Kërkesat shtesë REST: rreth 10/min + vlerësim, 1 WebSocket publik,
+2 simbole të fiksuara. Kosto burimesh Railway mund të ketë; nuk krijohet
+asnjë abonim apo API me pagesë. Nuk u testua në Railway të përdoruesit.
