@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aggregate,validateBacktest,positionFor,closeOnBar,simulate,STRATEGIES,runBacktest,updateDynamicStop,variantDirections,validateBatch,summarizeBatch,higherDirections,runBatch,signalsFromFrames} from '../engines/backtest.js';
+import {aggregate,validateBacktest,positionFor,closeOnBar,simulate,STRATEGIES,runBacktest,updateDynamicStop,variantDirections,validateBatch,summarizeBatch,higherDirections,runBatch,signalsFromFrames,fourHourCandles,fourHourFrame,regimeDirections} from '../engines/backtest.js';
 const M=60000,H=60*M;
 const rules={step:1,minQty:1,maxQty:1000000,tick:.01,minNotional:5};
 const opts=validateBacktest({capital:100,notional:10,feePct:.05,slippagePct:.1});
@@ -76,7 +76,7 @@ test('variant rejects next-minute gap and respects minimum volatility',async()=>
  assert.deepEqual(variantDirections(frame,frame,frame,{o:1,h:1,l:1,c:1},null,opts),{pullback_v4:0,retest_v4:0,range_v4:0});
 });
 test('batch validates bounded number of distinct pairs and costs',()=>{
- const o=validateBatch({symbols:'dogeusdt, xrpusdt',days:14});assert.equal(o.symbols,'DOGEUSDT,XRPUSDT');assert.equal(o.windows,2);
+ const o=validateBatch({symbols:'dogeusdt, xrpusdt',days:14});assert.equal(o.symbols,'DOGEUSDT,XRPUSDT');assert.equal(o.windows,2);assert.equal(validateBatch({windows:4}).windows,4);assert.throws(()=>validateBatch({windows:3}));
  for(const x of [{symbols:'DOGEUSDT,DOGEUSDT'},{symbols:'DOGEUSDT,XRPUSDT,ETHUSDT'},{symbols:'../bad'},{slippagePct:0},{slippagePct:.6}])assert.throws(()=>validateBatch(x));
 });
 test('higher-timeframe signals only act at their closing boundary',()=>{
@@ -112,6 +112,29 @@ test('batch downloads each pair once and tests two non-overlapping windows in al
  const r=await runBatch({symbols:'DOGEUSDT',days:7},{fetcher,now:1700000000000});
  assert.equal(infos,1);assert.equal(funds,1);assert.equal(klines,34);
  assert.equal(r.cases.length,2);assert.equal(r.cases[0].end,r.cases[1].start);
- assert.equal(r.summary.length,8);assert.equal(r.cases[0].scenarios.length,3);assert.equal(r.executionEnabled,false);
+ assert.equal(r.summary.length,10);assert.equal(r.cases[0].scenarios.length,3);assert.equal(r.executionEnabled,false);
  assert.ok(r.summary.every(s=>s.measures.base.count===0&&s.status==='MOSTËR E PAMJAFTUESHME'));
+});
+test('4h aggregation discards partial UTC buckets',()=>{
+ const rows=Array.from({length:8*60},(_,i)=>bar(2*H+i*M,1,1.01,.99,1));
+ const four=fourHourCandles(rows);
+ assert.equal(four.length,1);assert.equal(four[0].t,8*H-1);assert.equal(four[0].v,24000);
+});
+test('4h frame uses closed 56-bar warmup and correctly detects trend/volatility',()=>{
+ const rows=Array.from({length:56},(_,i)=>({t:(i+1)*4*H-1,o:100+i,h:102+i,l:99+i,c:101+i,v:100,buy:60}));
+ assert.equal(fourHourFrame(rows.slice(1)),null);
+ const f=fourHourFrame(rows);assert.equal(f.trend,1);assert.equal(f.atr,3);assert.equal(f.t,56*4*H-1);
+});
+test('V6 filter only allows aligned 1h breakout and 4h breakout at exact close',()=>{
+ const at=4*H,c={o:100,h:103,l:99,c:102};
+ const four={t:at-1,trend:1,bos:1,price:102,atr:2,volumeRatio:1.5,delta:.1,candle:c};
+ const hour={technical:1},higher={breakout1h_v5:1};
+ assert.deepEqual(regimeDirections(hour,four,higher,at,opts),{breakout1h4h_v6:1,breakout4h_v6:1});
+ assert.deepEqual(regimeDirections(hour,four,higher,at+H,opts),{breakout1h4h_v6:1,breakout4h_v6:0});
+ assert.deepEqual(regimeDirections(hour,{...four,t:at},higher,at,opts),{breakout1h4h_v6:0,breakout4h_v6:0});
+ assert.equal(regimeDirections(hour,{...four,trend:-1},higher,at,opts).breakout1h4h_v6,0);
+});
+test('batch normalized returns and worst case do not confuse independent capitals',()=>{
+ const cases=Array.from({length:4},(_,i)=>({scenarios:['low','base','stress'].map(key=>({key,results:STRATEGIES.map(s=>({id:s.id,all:{net:i===3?-1:2,count:20,maxDrawdown:.5},holdout:{net:1}}))}))}));
+ const x=summarizeBatch(cases,1000)[0];assert.equal(x.measures.base.net,5);assert.equal(x.measures.base.meanReturnPct,.125);assert.equal(x.measures.base.worstNet,-1);assert.equal(x.status,'NUK KALON FILTRIN');
 });
