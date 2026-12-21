@@ -298,3 +298,58 @@ Të gjitha variantet mbeten virtuale 100 USDT nominal, x1, komision 0.05% dhe sl
 - Projekt-urdhri i panënshkruar paraqet drejtimin MARKET të synuar, sasinë e vlerësuar, SL/TP të planifikuara, identifikues dhe skadencë 30s (jo token autorizimi për tregtim). Nuk jep urdhra të ekzekutueshëm dhe nuk krijon urdhra mbrojtës. Në realizimin e ardhshëm, urdhrat mbrojtës duhet të varen nga sasia realisht e mbushur, mënyra e pozicionit dhe nga konfirmimi i bursës. Referenca teknike për integrimin e ardhshëm: https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/rest-api/trade .
 - **Nuk ka transport për dërgim urdhrash realë në v0.11.** Manual/automatik gjithmonë OFF; asnjë variable apo klikim nuk e aktivizon. Auto-preview i v0.2/v0.7 mbetet vetëm kontroll. Nuk është implementuar ende ekzekutimi i pozicioneve, vendosja reale e SL/TP, mbyllja emergjente në bursë, kontrolli i mbushjeve, stream-i privat, rikuperimi/idempotenca reale, ose kufiri real i humbjes. Këto janë hapa të ardhshëm dhe kërkojnë verifikim të veçantë të autorizimit dhe sigurisë. Mos jep leje tërheqjeje ose çelësa në chat.
 - Testet lokale mbulojnë llogaritjen e varianteve me fixtures, kohën e hyrjes/stop-it, funding e daljeve të pjesshme, autentikim/CSRF, regjistrimin dhe restartin, bllokimin e shkëmbimit të urdhrave, ruajtjen e arkivit të vjetër dhe ndërfaqen e simuluar. Nuk janë testim real i bursës apo telefonit. Kërkohet verifikim i rezultateve të tua pas upgrade-it; nuk garantohet fitim.
+
+## v0.12.0 — Portofoli virtual dhe cilësia e arkivit
+
+- Të gjitha funksionet e v0.11 mbeten. Laboratori kryesor, replay, V11,
+  order flow dhe njoftimet kanë implementimin e mëparshëm. Nuk ka mekanizëm
+  urdhrash realë ose demo të Binance. Draft-i i urdhrave mbetet vetëm lexim.
+- **Portofoli V12** është opt-in për OWNER. Aktivizo së pari Laboratorin LIVE
+  dhe Strategjitë LIVE V11. Nisja e V12 nuk ndal asnjërin.
+  Kapitali dhe konfigurimi virtual fiksohen në nisjen e parë. Default:
+  1000 USDT virtual, 100 USDT notional, x1, risk i projektuar 1%,
+  kufi ditor i humbjes 2% (të konfigurueshëm në nisje, jo rekomandim financiar).
+- Shtatë variante (origjinali, V10 timing, pesë V11) me tri kosto secili
+  kanë 21 bilance të veçanta, jo një portofol të bashkuar. V12 përdor
+  rezultatet e V11; nuk bën kërkesa të reja në Binance. Rasti duhet të
+  jetë regjistruar nga V11 dhe V12 para minutës së planifikuar të hyrjes,
+  përndryshe shënohet VONË, pa PNL. Për secilin portofol, një rast i
+  pranuar rezervon slotin BTC/ETH derisa të kalojë horizonti 60 minuta
+  dhe të merret rezultati nga V11. Kjo vlen edhe kur varianti nuk hyn.
+  Kandidatët gjatë rezervimit bllokohen; asnjë rihapje retrospektive.
+  PNL kreditohet në kohën e marrjes së rezultatit, jo kur supozohet
+  se është mbyllur pozicioni. Nuk simulohet fill aktual apo pozicion
+  i hapur në kohë reale. Kapitali i lirë kontrollohet me notional x1.
+- PNL i V11 (nominal 100 USDT) shkallëzohet proporcionalisht me nominalin
+  virtual të zgjedhur. Nuk simulohet madhësia minimale, rounding, depth,
+  kontratat, likuidimi, ose marzhi real. Risku paraprak përdor referencën
+  e sinjalit, SL, komision dhe slippage stres 0.2% për anë; nuk garanton
+  kufirin e humbjes nga gap apo funding. Humbja ditore e realizuar në
+  marrjen e rezultateve krahasohet me bilancin në fillim të ditës UTC;
+  pasi kalohet kufiri, ndalen rezervimet e reja deri në ditën tjetër.
+  Nuk është stop i garantuar për një pozicion real.
+- Drawdown llogaritet vetëm nga pikat e bilancit të realizuar.
+  Një rezultat i munguar në rast të rezervuar bllokon portofolin
+  përkatës; nuk supozohet humbje zero dhe nuk rikrijohet rezultati.
+  Eksporti JSON ruan rastet, arsyet e filtrimit, bilancet, kurbën dhe
+  parametrat. Kufiri 1000 raste, pa fshirje automatike. Nuk ka reset
+  për të mbrojtur provën nga përzgjedhja e rezultateve; arkivo raportin.
+  Ndalimi ndalon vetëm regjistrimin e ri, ndërsa rastet e mëparshme
+  mund të marrin rezultat nëse V11 vazhdon. Pas heqjes së rezultateve
+  të V11 nga dritarja 14-ditore, raste pa rezultat shënohen DATA_GAP.
+  Mungesa e të dhënave e bën rezultatin e portofolit të paplotë.
+- `portfolio12.json` ruhet veçmas dhe atomikisht në DATA_DIR. Nuk
+  modifikohen `research.json`, `lab11.json`, arkivat NDJSON,
+  identitetet push apo parametrat e tregtimit. Restart mund të humbasë
+  mundësi regjistrimi para hyrjes; dëshmohet koha reale e regjistrimit.
+- **Cilësia e të dhënave**: diagnostikë read-only e dy datave UTC
+  që mbulojnë 24 orët e fundit; numëron matje unike për çift, dublikate
+  të timestamp-it, matje me book/OI/funding/flow të pranishme ose të
+  pjesshme, rreshta jo të vlefshëm dhe intervale >150 sekonda mes
+  matjeve. Nuk supozon sa minuta/sinjale humbën; matjet para të parës
+  dhe pas të fundit nuk llogariten si boshllëqe. Shfaq moshën e mostrës
+  së fundit dhe statusin e skedarëve. Lexim me kufi 6 MiB për skedar dhe
+  cache 60s, pa shkrime ose kërkesa në Binance.
+- Testet lokale ushtrojnë rrezikun virtual, rendin kohor, rezervimet,
+  kreditimin e vonuar, humbjen ditore UTC, hendekun e të dhënave,
+  persistencën dhe autorizimet. Nuk testojnë përfitimin në treg real.

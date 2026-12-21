@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import {DEFAULTS} from '../engines/portfolio12.js';
+import {VARIANTS,COSTS} from '../engines/replay.js';
+const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+const script=readFileSync(new URL('../public/portfolio12.js',import.meta.url),'utf8');
+test('owner V12 renders balances and archive gaps; subscribers trigger no requests',async()=>{
+ const nodes=new Map(),calls=[];
+ const node=(id,text='')=>({id,textContent:text,value:'',hidden:false,disabled:false,children:[],replaceChildren(...x){this.children=x}});
+ for(const m of html.matchAll(/\bid="([^"]+)"/g))nodes.set(m[1],node(m[1]));
+ const g=id=>nodes.get(id)||null,window={};g('portfolio12-form').elements=Object.fromEntries(Object.keys(DEFAULTS).map(k=>[k,node(k)]));
+ const base={balance:1000,net:0,dayPnl:0,drawdown:0,winRate:null,profitFactor:null,rows:[],counts:{closed:0,overlap:0,risk:0,daily:0,funds:0,pending:0}};
+ const p={configured:true,enabled:true,external:true,settings:DEFAULTS,total:0,beforeEntry:0,late:0,done:0,pending:0,gaps:0,books:VARIANTS.filter(v=>v.id==='baseline'||v.id==='timing'||v.v11).map(v=>({id:v.id,name:v.name,costs:COSTS.map(c=>({...base,cost:c.id}))}))};
+ const q={checkedAt:1000,collector:{enabled:true,sampleCount:24},invalid:1,files:[{day:'2026-12-21',status:'AVAILABLE'}],symbols:[{symbol:'BTCUSDT',samples:12,complete:11,partial:1,duplicate:0,gapCount:1,gaps:[{from:1,to:200001,seconds:200}]}]};
+ const scope={document:{hidden:false,getElementById:g},window,me:{role:'OWNER'},fmt:v=>v==null?'—':String(v),date:v=>v==null?'—':String(v),el:(tag,text)=>node(tag,text),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),setInterval:()=>{},api:async(url,method)=>{calls.push([url,method]);return url.includes('quality12')?q:p}};
+ runInNewContext(script,scope);
+ await window.loadV12Tab('portfolio12');assert.equal(g('portfolio12-badge').textContent,'VIRTUAL · ON');assert.equal(g('portfolio12-compare').children[0].rows.length,7);assert.equal(g('portfolio12-form').elements.capital.disabled,true);
+ await window.loadV12Tab('quality12');assert.equal(g('quality12-table').children[0].rows[0][5],1);assert.equal(g('quality12-gaps').children[0].rows[0][3],'200');
+ assert.equal(calls.length,2);scope.me.role='SUBSCRIBER';await window.loadV12Tab('portfolio12');await window.loadV12Tab('quality12');assert.equal(calls.length,2);
+});

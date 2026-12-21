@@ -103,6 +103,11 @@ try{replayModule=await import('./engines/replay.js')}catch{console.error('Replay
 let lab11=null,executionModule=null;
 try{const mod=await import('./engines/lab11.js');lab11=mod.createLab11({dataDir,source:()=>research.report(),external:process.env.DISABLE_EXTERNAL_DATA!=='true',otherBusy:()=>replayJob.status==='RUNNING'||backtestJob.status==='RUNNING'})}catch{console.error('Lab V11 unavailable; collection continues.')}
 try{executionModule=await import('./engines/execution.js')}catch{console.error('Execution drafts unavailable; collection continues.')}
+// V12 only consumes V11 reports and reads existing archive files. Optional, no additional market requests.
+let portfolio12=null,quality12=null;
+try{const mod=await import('./engines/portfolio12.js');portfolio12=mod.createPortfolio12({dataDir,source:()=>{const r=lab11?.report();return r?{...r,enabled:r.enabled&&research.view().enabled}:null},external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Portfolio V12 unavailable; collection continues.')}
+try{const mod=await import('./engines/quality12.js');quality12=mod.createQuality12({dataDir,source:()=>research.view()})}catch{console.error('Quality V12 unavailable; collection continues.')}
+
 
  // v0.9 research views are optional. Missing files never stop existing research.
 let insightsModule=null,insights=null,calendarModule=null,calendar=null;
@@ -131,13 +136,13 @@ function deviceId(req){
  return /^[a-f0-9]{48}$/.test(id||'')&&signed('push:'+id)===sig?id:null;
 }
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.png':'image/png'};
-const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/lab11.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
+const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/lab11.js','/portfolio12.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
  if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));if(!fs.existsSync(target))return json(res,404,{error:'Skedari mungon'});res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-store',...(pathname==='/sw.js'?{'Service-Worker-Allowed':'/'}:{})});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.11.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.12.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
  if(req.method==='POST'&&pathname==='/api/login'){
  const ip=req.socket.remoteAddress||'unknown',now=Date.now(),recent=(attempts.get(ip)||[]).filter(x=>x>now-600000);if(recent.length>=15)return json(res,429,{error:'Provo më vonë'});
  recent.push(now);attempts.set(ip,recent);
@@ -181,6 +186,22 @@ const server=http.createServer(async(req,res)=>{
  return json(res,200,result)
  }
  if(u.role!=='OWNER')return json(res,403,{error:'Vetëm pronari ka akses'});
+ if(req.method==='GET'&&pathname==='/api/owner/portfolio12'){
+  if(!portfolio12)return json(res,503,{error:'Portofoli V12 mungon'});return json(res,200,portfolio12.view());
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/portfolio12/report'){
+  if(!portfolio12)return json(res,503,{error:'Portofoli V12 mungon'});return json(res,200,portfolio12.report(),{'Content-Disposition':'attachment; filename="portfolio-v12.json"'});
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/portfolio12'){
+  if(!portfolio12)return json(res,503,{error:'Portofoli V12 mungon'});
+  const x=await body(req);if(typeof x.enabled!=='boolean')return json(res,400,{error:'Vlerë jo e vlefshme'});
+  if(x.enabled&&process.env.DISABLE_EXTERNAL_DATA==='true')return json(res,503,{error:'Të dhënat e jashtme janë të çaktivizuara'});
+  if(x.enabled&&(!research.view().enabled||!lab11?.view().enabled))return json(res,409,{error:'Aktivizo Laboratorin LIVE dhe Strategjitë LIVE V11'});
+  try{const result=portfolio12.toggle(x.enabled,x.settings);return json(res,200,result)}catch(e){return json(res,400,{error:e.message})}
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/quality12'){
+  if(!quality12)return json(res,503,{error:'Diagnostika V12 mungon'});return json(res,200,await quality12.view());
+ }
  if(req.method==='GET'&&pathname==='/api/owner/lab11'){
   if(!lab11)return json(res,503,{error:'Moduli V11 mungon'});return json(res,200,lab11.view());
  }
@@ -326,13 +347,14 @@ const server=http.createServer(async(req,res)=>{
  return json(res,404,{error:'Nuk u gjet'});
  }catch(e){return json(res,400,{error:'Kërkesa dështoi. Kontrollo të dhënat.'})}
 });
-server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.11.0 running; execution disabled'));
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.12.0 running; execution disabled'));
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
  cycle().catch(()=>{});refreshNews();
  research.tick().catch(()=>{});setInterval(()=>research.tick().catch(()=>{}),RESEARCH_INTERVAL);
  // No writes to research state or await inside its collection. Low-rate independent V11 timer.
  if(lab11){setTimeout(()=>lab11.tick().catch(()=>{}),5000).unref();setInterval(()=>lab11.tick().catch(()=>{}),10000).unref();}
+ if(portfolio12){const capture=()=>{try{portfolio12.tick()}catch{}};setTimeout(capture,6000).unref();setInterval(capture,5000).unref()}
  setInterval(()=>{if(research.feed.enabled)research.feed.tick()},5000).unref();
  setInterval(()=>cycle().catch(()=>{}),Math.max(60000,Number(process.env.SCAN_INTERVAL_MS)||120000));
  setInterval(refreshNews,15*60000);

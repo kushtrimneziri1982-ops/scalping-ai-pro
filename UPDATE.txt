@@ -1,64 +1,44 @@
-SCALPING AI PRO v0.11.0 — PULLBACK + STRATEGJITË LIVE + PROJEKT-URDHRA
-========================================================================
-MOS NGARKO GJATË MBLEDHJES PA MIRATIM. Ky ZIP është përgatitur lokalisht.
-Të gjitha funksionet v0.10 janë të përfshira. Nuk ka urdhra realë.
+SCALPING AI PRO — përditësimi v0.11.0 -> v0.12.0
 
-Nëse në Railway është v0.10.0:
-1. Eksporto arkivat ditore për datat UTC të mbuluara dhe raportin e
-   sinjaleve. Verifiko DATA_DIR=/data dhe RAILWAY_VOLUME_MOUNT_PATH=/data.
-   Mbaj Volume, Variables dhe projektin ekzistues. Mos prek Crypto Signal AI.
-2. Krijo branch privat update-v011 nga main. Ngarko në BRANCH-IN E RI
-   dhe në folderin përkatës, jo në main! Pas çdo upload verifiko emrin
-   e branch-it në krye. Një Merge i vetëm në main pasi verifikohet PR.
-3. Nga v0.10 në v0.11 ndryshojnë/shtohen këta skedarë:
+Përgatitja në branch, jo drejtpërdrejt në main. Mos ndrysho DATA_DIR,
+mos fshi volume /data dhe mos ndal Laboratorin LIVE ose V11.
+Përpara merge eksportoji arkivat ditore të disponueshme, raportin
+e sinjaleve dhe raportin V11. Ruaj numëruesin e matjeve dhe statuset.
+Deployment mund të sjellë një ndërprerje të shkurtër; mos premto zero
+downtime me volume të vetëm. Prit konfirmimin dhe bëj vetëm një merge.
 
-   engines/ (4)
-     replay.js          (zëvendëso)
-     strategy11.js      (i ri)
-     lab11.js           (i ri)
-     execution.js       (i ri)
+1. Në main krijo branch update-v012.
+2. Brenda dosjes engines ngarko 2 skedarët:
+   portfolio12.js
+   quality12.js
+3. Brenda dosjes public ngarko 3 skedarët:
+   app.js
+   index.html
+   portfolio12.js
+4. Brenda dosjes test ngarko 4 skedarët:
+   server.test.js
+   portfolio12.test.js
+   portfolio12-ui.test.js
+   quality12.test.js
+5. Në rrënjë ngarko 5 skedarët:
+   server-future.js
+   package.json
+   package-lock.json
+   README.md
+   UPDATE.txt
+6. Kontrollo pull request me base main / compare update-v012.
+   Duhet të jenë 14 skedarë të ndryshuar. Kontrollo emrat/dosjet.
+   Mos bëj merge nëse mungon një skedar ose ka ndryshime të papritura.
+7. Pas backup-it, merge dhe prit Railway SUCCESS.
+   /health: version 0.12.0, execution false; kontrollo /data dhe
+   numëruesin e Laboratorit LIVE, ciklin e fundit, V11 ON,
+   raportet e mëparshme dhe njoftimet.
+8. Portofoli V12 është OFF deri në aktivizim të pronarit.
+   Parametrat virtualë fiksohen në nisjen e parë. Për të vazhduar
+   portofolin, mos ndrysho parametrat dhe mos fshi portfolio12.json.
+   Hap Cilësia e të dhënave për diagnostikën e arkivit të 24h.
+   V12 nuk dërgon urdhra realë ose demo dhe nuk kërkon çelësa të rinj.
+   Mos shto API key, secret, skedar .env, data, ose node_modules në GitHub.
 
-   public/ (4)
-     app.js             (zëvendëso)
-     index.html         (zëvendëso)
-     replay.js          (zëvendëso)
-     lab11.js           (i ri)
-
-   test/ (7)
-     replay.test.js
-     replay-ui.test.js
-     server.test.js
-     strategy11.test.js
-     lab11.test.js
-     lab11-ui.test.js
-     execution.test.js
-
-   Jashtë folderëve (5)
-     server-future.js
-     package.json
-     package-lock.json
-     README.md
-     UPDATE.txt
-
-   Mos ngarko node_modules, .env, state.json, research.json,
-   research-*.ndjson, push.json, lab11.json ose secrets në GitHub.
-   ZIP përmban edhe skedarët e pandryshuar për instalim të plotë.
-4. PR duhet të përfshijë 20 paths të sakta mbi v0.10 të plotë.
-   Kontrollo bashkimin në main para Merge; mos e bëj Merge nëse
-   mungon ndonjë modul. Deploy mund të ketë pauzë të shkurtër;
-   nuk mund të garantohet mbledhje pa asnjë boshllëk gjatë restartit.
-5. Pas Deployment successful: /health version 0.11.0, execution:false.
-   Laboratori LIVE duhet të jetë ON, matjet e vjetra të jenë ruajtur
-   dhe numri të rritet. Nëse jo, mos fshi Volume-ën ose arkivat.
-6. Replay V11: nis me 1 ditë / 30 raste, krahaso 12 variantet,
-   shkarko JSON kur mbaron. Rezultati i v0.7 duhet të përputhet.
-7. Strategjitë LIVE V11: Aktivizo testimin paralel (virtual).
-   Regjistri fillon me sinjalet e reja, vlerësim pas 62 minutash.
-   Kjo mund të funksionojë edhe kur faqja mbyllet.
-   Ndal vetëm V11 nëse vëren vonesë në mbledhjen LIVE.
-8. Përgatitje Binance: mund të provosh projekt-urdhrin manual me
-   API vetëm lexim; nuk dërgon urdhra dhe nuk ndryshon leverage.
-   Ekzekutimi real NUK është implementuar. Abonentët nuk kanë akses.
-
-Nuk kërkohet API e re me pagesë. Railway mund të ketë kosto përdorimi.
-Asnjë parametër tregtimi nuk është i provuar fitimprurës.
+Nëse ndodh gabim: mos fshi volume dhe mos nis restart-e të përsëritura.
+Kontrollo log-et; rollback vetëm kur është e nevojshme dhe pas backup-it.
