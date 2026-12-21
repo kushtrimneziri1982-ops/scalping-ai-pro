@@ -1,11 +1,14 @@
+// UI release 0.18.0
 (()=>{
  const g=id=>document.getElementById(id),owner=()=>me?.role==='OWNER',shown=()=>g('demo13')&&!g('demo13').hidden&&!document.hidden,f=(x,n=4)=>fmt(x,n);
- let data=null,working=false,loading=false;
+ let data=null,working=false,loading=false,historyData=null;
  function buttons(){
   const active=data?.active,ready=data?.ready,locked=working||!!data?.busy,armed=data?.arm,write=data?.writeEnabled;
   g('demo13-inspect').disabled=locked||!ready;g('demo13-diagnose').disabled=locked||!ready;g('demo13-test').disabled=locked||!ready||!!active||!!armed;
   for(const id of ['demo13-arm-manual','demo13-arm-auto'])g(id).disabled=locked||!ready||!write||!!active||!!armed||!data?.lastTest||data.dailyAttempts>=3;
   g('demo13-send').disabled=locked||!ready||!write||armed?.mode!=='MANUAL'||!!active;
+  if(g('demo15-history'))g('demo15-history').disabled=locked||!ready||!!active||!!armed;
+  if(g('demo15-export'))g('demo15-export').disabled=!historyData||working;
   g('demo13-stop').disabled=!armed&&!locked;g('demo13-reconcile').disabled=locked||!ready||!active;g('demo13-close').disabled=locked||!ready||!write||!active;
  }
  function render(x){
@@ -44,7 +47,36 @@
   catch(e){g('demo13-status').textContent=e.message+' · Rifresko dhe kontrollo para çdo tentative tjetër.';if(name==='test'||name==='diagnose')g('demo13-test-status').textContent='Kontrolli u bllokua: '+e.message;try{const fresh=await api('/api/owner/demo13','GET',undefined,8000);render(fresh);if(name==='diagnose'||!fresh.lastTestError)g('demo13-test-status').textContent='Kontrolli u bllokua: '+e.message}catch{}}
   finally{working=false;buttons()}
  }
- async function download(){if(!owner())return;try{const x=await api('/api/owner/demo13/report','GET',undefined,10000),url=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='demo-v14.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){g('demo13-status').textContent=e.message}}
+ async function download(){if(!owner())return;try{const x=await api('/api/owner/demo13/report','GET',undefined,10000),url=URL.createObjectURL(new Blob([JSON.stringify(x,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='demo-v17.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}catch(e){g('demo13-status').textContent=e.message}}
+ function renderHistory(h){
+  const out=g('demo15-history-report'),text=g('demo15-history-status');
+  text.textContent='Marrë: '+date(h.checkedAt)+' · '+date(h.from)+' – '+date(h.to)+' · '+h.received+' regjistrime. '+(h.complete?'Përgjigjja kaloi kontrollin e formatit dhe kufirit.':'PËRGJIGJE E PAPLOTË: totalet nuk llogariten. Zgjidh datë më të shkurtër ose kontrollo burimin.');
+  const rows=[
+   statsGrid([['Regjistrime të vlefshme',h.validRows],['Format i pavlefshëm',h.invalid],['Dublike',h.duplicate],['Kufiri 1000',h.capped?'ARRITUR':'JO'],['Asete të tjera',h.nonUsdt]]),
+  ];
+  if(h.complete&&h.totals){
+   const t=h.totals;
+   rows.push(el('p','Vetëm USDT. PNL neto = PNL i realizuar + komisione + funding; transfertat dhe flukset e tjera përjashtohen. Dita aktuale është e pjesshme.','muted'),
+    statsGrid([['PNL i realizuar USDT',f(t.realized)],['Komisione USDT',f(t.commission)],['Funding USDT',f(t.funding)],['PNL neto USDT',f(t.net)],['Flukse të tjera USDT',f(t.other)]]),
+    resultTable(['Data UTC','PNL bruto','Komision','Funding','PNL neto USDT','Të tjera USDT','Rreshta'],h.days.map(d=>[d.day,f(d.realized),f(d.commission),f(d.funding),f(d.net),f(d.other),d.records])),
+    el('h3','PNL neto sipas çiftit (vetëm USDT)'),
+    resultTable(['Çifti','PNL bruto','Komision','Funding','PNL neto'],h.symbols.map(d=>[d.symbol,f(d.realized),f(d.commission),f(d.funding),f(d.net)])),
+    el('h3','Lloji i fluksit dhe aseti'),resultTable(['Aseti','Lloji','Shuma','Regjistrime'],h.types.map(d=>[d.asset,d.type,f(d.amount,8),d.records])));
+   if(h.nonUsdt)rows.push(el('p','Ka asete të tjera; nuk konvertohen në USDT. Totali nuk është vlerë e plotë e llogarisë.','warn'));
+  }
+  rows.push(el('h3','50 regjistrimet e fundit të vlefshme'),resultTable(['Koha','Çifti','Lloji','Aseti','Shuma'],h.rows.slice(0,50).map(r=>[date(r.time),r.symbol||'—',r.type,r.asset,f(r.amount,8)])));
+  out.replaceChildren(...rows);
+ }
+ async function history(){
+  if(!owner()||working||!data?.ready||data?.active||data?.arm)return;
+  working=true;historyData=null;buttons();g('demo15-history-report').replaceChildren();g('demo15-history-status').textContent='Duke lexuar historikun Demo…';
+  try{const h=await api('/api/owner/demo13/history','POST',{days:Number(g('demo15-days').value)},20000);if(owner()){historyData=h;renderHistory(h)}}catch(e){g('demo15-history-status').textContent=e.message}
+  finally{working=false;buttons()}
+ }
+ function saveHistory(){
+  if(!owner()||!historyData)return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(historyData,null,2)],{type:'application/json'})),a=el('a');a.href=url;a.download='historiku-demo-v17.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }
  if(g('demo13')){
   window.loadDemo13=load;g('demo13-form').onsubmit=e=>e.preventDefault();
   g('demo13-refresh').onclick=load;g('demo13-inspect').onclick=()=>action('inspect');
@@ -55,6 +87,6 @@
   g('demo13-send').onclick=()=>{if(g('demo13-form').reportValidity())action('manual',{...input(),confirm:'SEND DEMO'},'Dërgo një urdhër vetëm në llogarinë Binance Demo?')};
   g('demo13-stop').onclick=()=>action('disarm');g('demo13-reconcile').onclick=()=>action('reconcile');
   g('demo13-close').onclick=()=>action('close',{confirm:'CLOSE DEMO'},'Mbyll vetëm pozicionin e gjurmuar në Binance Demo?');
-  g('demo13-download').onclick=download;window.setInterval(load,5000);buttons();
+  g('demo13-download').onclick=download;if(g('demo15-history'))g('demo15-history').onclick=history;if(g('demo15-export'))g('demo15-export').onclick=saveHistory;window.setInterval(load,5000);buttons();
  }
 })();
