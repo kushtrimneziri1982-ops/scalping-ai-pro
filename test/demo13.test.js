@@ -4,7 +4,7 @@ import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {createHmac} from 'node:crypto';
-import {createDemo13,createDemoTransport,DEMO_BASE,validateDemoInput,buildDemoPlan} from '../engines/demo13.js';
+import {createDemo13,createDemoTransport,DEMO_BASE,validateDemoInput,buildDemoPlan,demoDailyStats,summarizeDemoChecks} from '../engines/demo13.js';
 const env={DEMO_API_KEY:'fake-demo-key-for-test',DEMO_API_SECRET:'fake-demo-secret-for-test',DEMO_TRADING_ENABLED:'true'};
 const input={symbol:'BTCUSDT',side:'LONG',notional:100,stopLoss:990,takeProfit:1040};
 function fixture(t,overrides={}){
@@ -23,7 +23,7 @@ function fixture(t,overrides={}){
   symbolConfig:[{symbol:s,leverage:1}],income:[],positions,orders:[],algos,...options.data
  });
  const transport={configured:true,async request(m,r,p={}){
-  calls.push([m,r,{...p}]);const s=p.symbol||'BTCUSDT',d=getData(s);
+  calls.push([m,r,{...p}]);if(options.failRoute===r)throw Error('mock network error');const s=p.symbol||'BTCUSDT',d=getData(s);
   if(r==='/fapi/v1/exchangeInfo')return d.info;
   if(r==='/fapi/v1/ticker/bookTicker')return d.book;
   if(r==='/fapi/v1/premiumIndex')return d.mark;
@@ -37,7 +37,7 @@ function fixture(t,overrides={}){
   if(m==='POST'&&r==='/fapi/v1/order/test'){if(options.testHook)await options.testHook();return {}}
   if(r==='/fapi/v1/order'&&m==='GET'){const o=orders.get(p.origClientOrderId);if(!o)throw Error('order unknown');return o}
   if(r==='/fapi/v1/order'&&m==='POST'){
-   if(p.reduceOnly){positions=[];orders.set(p.newClientOrderId,{clientOrderId:p.newClientOrderId,symbol:s,side:p.side,status:'FILLED',executedQty:p.quantity});return {}}
+   if(p.reduceOnly){if(options.unknownClose)throw Error('ambiguous close');positions=[];orders.set(p.newClientOrderId,{clientOrderId:p.newClientOrderId,symbol:s,side:p.side,status:'FILLED',executedQty:p.quantity,reduceOnly:true});return {}}
    if(options.unknown)throw Error('ambiguous');
    const qty=options.noFill?0:options.partial?Number(p.quantity)/2:Number(p.quantity);
    orders.set(p.newClientOrderId,{clientOrderId:p.newClientOrderId,symbol:s,side:p.side,status:options.noFill||options.partial?'EXPIRED':'FILLED',executedQty:String(qty)});
@@ -53,7 +53,7 @@ function fixture(t,overrides={}){
  const entries=()=>calls.filter(([m,r,p])=>m==='POST'&&r==='/fapi/v1/order'&&!p.reduceOnly);
  const closes=()=>calls.filter(([m,r,p])=>m==='POST'&&r==='/fapi/v1/order'&&p.reduceOnly);
  const arm=async(mode='MANUAL')=>{await d.testOrder(input);d.armMode({mode,notional:100,confirm:'ARM DEMO'})};
- return {d,dir,calls,entries,closes,arm,instance,options,getData,clock:()=>now,advance:ms=>now+=ms,flat:()=>{positions=[]},setSource:s=>{source=s},get algos(){return algos}};
+ return {d,dir,calls,entries,closes,arm,instance,options,getData,clock:()=>now,advance:ms=>now+=ms,flat:()=>{positions=[]},clearAlgos:()=>{algos=[]},setSource:s=>{source=s},get algos(){return algos}};
 }
 test('fixed Demo transport signs only allowed routes and disables redirects',async()=>{
  const calls=[],now=1700000000000,secret=env.DEMO_API_SECRET;
@@ -103,4 +103,52 @@ test('auto uses fresh qualifying scanner signal once, no action after restart',a
 });
 test('corrupt archive is not overwritten',async t=>{
  const f=fixture(t);writeFileSync(path.join(f.dir,'demo13.json'),'CORRUPT');const d=f.instance();assert.equal(d.view().ready,false);await assert.rejects(d.testOrder(input));assert.equal(readFileSync(path.join(f.dir,'demo13.json'),'utf8'),'CORRUPT');
+});
+
+test('v14 diagnosis explains a blocked day and leverage without any exchange writes',async t=>{
+ const f=fixture(t),n=f.clock();
+ f.options.data={symbolConfig:[{symbol:'BTCUSDT',leverage:'5'}],income:[{asset:'USDT',income:'-11',incomeType:'REALIZED_PNL',time:n},{asset:'USDT',income:'-.3',incomeType:'COMMISSION',time:n},{asset:'USDT',income:'.1',incomeType:'FUNDING_FEE',time:n}]};
+ const x=await f.d.diagnose({symbol:'BTCUSDT',notional:100}),d=x.lastDiagnostic;
+ assert.equal(d.leverage,5);assert.equal(d.daily.blocked,true);assert.equal(d.daily.limit,10);assert.ok(Math.abs(d.daily.net+11.2)<1e-8);assert.equal(d.daily.remaining,0);assert.equal(d.resetAt,Date.UTC(2026,0,2));
+ assert.equal(d.checks.find(c=>c.id==='leverage').status,'BLOCKED');
+ assert.equal(d.checks.find(c=>c.id==='daily').status,'BLOCKED');assert.equal(d.passed,false);assert.ok(f.calls.every(([m])=>m==='GET'));
+ await assert.rejects(f.d.testOrder(input),/Leverage BTCUSDT: 5x/);assert.ok(f.d.view().lastTestError);assert.equal(f.d.view().lastDiagnostic.symbol,'BTCUSDT');
+ f.options.data.symbolConfig=[{symbol:'BTCUSDT',leverage:'1'}];
+ await assert.rejects(f.d.testOrder(input),/Kufiri paraprak ditor Demo/);assert.equal(f.d.view().lastTest,null);assert.ok(f.calls.every(([m])=>m==='GET'));
+});
+test('v14 partial diagnostics never invent zero and fail closed on missing, non-USDT, or truncated history',async t=>{
+ const f=fixture(t,{failRoute:'/fapi/v1/income'});const x=await f.d.diagnose(input);
+ assert.equal(x.lastDiagnostic.daily,null);assert.equal(x.lastDiagnostic.checks.find(c=>c.id==='daily').status,'UNKNOWN');assert.ok(x.lastDiagnostic.errors.income);assert.equal(x.lastDiagnostic.leverage,1);
+ await assert.rejects(f.d.testOrder(input),/income/);assert.ok(f.calls.every(([m])=>m==='GET'));
+ for(const income of [[{asset:'BNB',income:'-.01',incomeType:'COMMISSION',time:f.clock()}],Array(1000).fill({asset:'USDT',income:0,time:f.clock()})])assert.throws(()=>demoDailyStats(1000,income,f.clock()));
+ const d=summarizeDemoChecks(input,f.getData('BTCUSDT'),f.clock());assert.equal(d.passed,true);assert.equal(d.daily.remaining,10);
+});
+test('v14 day reset and exact test nominal/pair restrictions',async t=>{
+ const f=fixture(t);await f.d.testOrder(input);assert.throws(()=>f.d.armMode({mode:'MANUAL',notional:101,confirm:'ARM DEMO'}),/Nominali/);
+ f.d.armMode({mode:'MANUAL',notional:100,confirm:'ARM DEMO'});
+ await assert.rejects(f.d.manual({...input,symbol:'ETHUSDT'}),/Çifti/);assert.equal(f.entries().length,0);
+ f.advance(11*60*60000+59*60000);await f.d.testOrder(input);f.advance(2*60000);assert.throws(()=>f.d.armMode({mode:'MANUAL',notional:100,confirm:'ARM DEMO'}),/testin/);
+});
+test('v14 auto does not act on a different symbol and remains one shot',async t=>{
+ const f=fixture(t);await f.arm('AUTO');f.advance(1000);
+ const s={symbol:'ETHUSDT',signal:'LONG',score:75,time:f.clock(),levels:{entry:1000,sl:990,tp2:1040},frames:{'5m':{t:f.clock()-1000}}};
+ f.setSource({status:'LIVE_DATA',updatedAt:f.clock(),signals:[s]});await f.d.tick();assert.equal(f.entries().length,0);assert.ok(f.d.view().arm);
+ s.symbol='BTCUSDT';await f.d.tick();assert.equal(f.entries().length,1);assert.equal(f.d.view().arm,null);
+});
+test('v14 restart checks protected case read-only before continuing time control',async t=>{
+ const f=fixture(t);await f.arm();await f.d.manual(input);assert.equal(f.d.view().active.phase,'PROTECTED');
+ f.advance(61*60000);const r=f.instance();let offset=f.calls.length;await r.tick();
+ assert.ok(f.calls.slice(offset).every(([m])=>m==='GET'));assert.equal(r.view().recovery.status,'PROTECTED');assert.equal(r.view().arm,null);
+ f.advance(60000);await r.tick();assert.equal(f.closes().length,1);assert.equal(r.view().active,null);
+});
+test('v14 recovery never retries an ambiguous close, even with SL/TP present',async t=>{
+ const f=fixture(t,{unknownClose:true});await f.arm();await f.d.manual(input);await f.d.reconcile(true);
+ assert.equal(f.d.view().active.phase,'ATTENTION');assert.ok(f.d.view().active.closeId);assert.equal(f.closes().length,1);
+ const r=f.instance();f.advance(61*60000);const start=f.calls.length;await r.tick();f.advance(60000);await r.tick();
+ assert.ok(f.calls.slice(start).every(([m])=>m==='GET'));assert.equal(r.view().active.phase,'ATTENTION');assert.equal(f.closes().length,1);assert.equal(f.entries().length,1);await r.reconcile(true);assert.equal(f.closes().length,1);
+});
+test('v14 OFF recovery can clear proven flat without cancelling orders',async t=>{
+ const f=fixture(t);await f.arm();await f.d.manual(input);f.flat();const off=f.instance({...env,DEMO_TRADING_ENABLED:'false'});const start=f.calls.length;
+ await off.tick();assert.equal(off.view().active.phase,'ATTENTION');assert.equal(f.algos.length,2);assert.ok(f.calls.slice(start).every(([m])=>m==='GET'));
+ f.clearAlgos();f.advance(60000);await off.tick();assert.equal(off.view().active,null);assert.equal(off.view().recovery.status,'FLAT');assert.ok(f.calls.slice(start).every(([m])=>m==='GET'));
 });

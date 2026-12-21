@@ -17,5 +17,7 @@ test('Demo UI gated to owner, buttons locked until configure/test/arm',async()=>
  d={...d,lastTest:{at:1,plan:{symbol:'BTCUSDT',side:'LONG'}}};await window.loadDemo13();assert.equal(g('demo13-arm-auto').disabled,false);assert.equal(g('demo13-arm-manual').disabled,false);
  d={...d,arm:{mode:'MANUAL',expiresAt:100}};await window.loadDemo13();assert.equal(g('demo13-send').disabled,false);assert.equal(g('demo13-arm-auto').disabled,true);assert.equal(g('demo13-stop').disabled,false);
  d={...d,arm:null,active:{phase:'ATTENTION',symbol:'BTCUSDT',side:'LONG'}};await window.loadDemo13();assert.equal(g('demo13-send').disabled,true);assert.equal(g('demo13-close').disabled,false);
+ d={...d,active:null,lastTest:null,lastTestError:{at:2,message:'Kufiri ditor'},lastDiagnostic:{symbol:'ETHUSDT',at:2,resetAt:86400000,leverage:5,passed:false,quote:{fresh:true,bid:1,ask:1,mark:1,spreadPct:0},filters:{minNotional:5,stepSize:.001},daily:{realizedPnl:-11,commission:-1,funding:0,net:-12,limit:10,remaining:0,records:3},checks:[{label:'Kufiri ditor',status:'BLOCKED',detail:'-12'}],errors:{}}};
+ await window.loadDemo13();assert.match(g('demo13-test-status').textContent,/TESTI U BLLOKUA/);assert.equal(g('demo13-diagnostics').children[2].grid.find(([label])=>label==='Leverage Demo')[1],'5x');assert.equal(g('demo13-diagnostics').children[3].grid.find(([label])=>label==='PNL neto sot')[1],'-12');
  const n=calls.length;scope.me.role='SUBSCRIBER';await window.loadDemo13();assert.equal(calls.length,n);
 });
