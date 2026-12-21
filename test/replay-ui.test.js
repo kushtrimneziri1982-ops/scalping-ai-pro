@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 import {runReplay} from '../engines/replay.js';
 const script=readFileSync(new URL('../public/replay.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
-test('replay UI loads an empty report, renders all seven variants and changes cost without inventing results',async()=>{
+test('replay UI loads an empty report, renders all twelve variants and changes cost without inventing results',async()=>{
  const elements=new Map(),calls=[];
  const node=(id,text='')=>({id,textContent:text,hidden:false,disabled:false,value:'',children:[],replaceChildren(...x){this.children=x}});
  for(const m of html.matchAll(/\bid="([^"]+)"/g))elements.set(m[1],node(m[1]));
@@ -17,7 +17,7 @@ test('replay UI loads an empty report, renders all seven variants and changes co
  runInNewContext(script,scope);
  await window.loadReplay();
  assert.equal(g('replay-results').hidden,false);
- assert.equal(g('replay-comparison').children[0].rows.length,7);
+ assert.equal(g('replay-comparison').children[0].rows.length,12);
  assert.equal(g('replay-variant').value,'baseline');
  assert.equal(g('replay-comparison').children[0].rows[0][5],'—');
  assert.equal(g('replay-download').disabled,false);

@@ -27,7 +27,7 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/calendar')).status,401);
  assert.equal((await request('/api/owner/replay')).status,401);assert.equal((await request('/api/owner/replay/report')).status,401);assert.equal((await request('/replay.js')).status,200);
  assert.equal((await request('/insights.js')).status,200);
- const health=await(await request('/health')).json();assert.equal(health.version,'0.10.0');assert.equal(health.execution,false);
+ const health=await(await request('/health')).json();assert.equal(health.version,'0.11.0');assert.equal(health.execution,false);
  const manifestResponse=await request('/manifest.webmanifest');assert.match(manifestResponse.headers.get('content-type'),/application\/manifest\+json/);
  const manifest=await manifestResponse.json();assert.equal(manifest.display,'standalone');
  for(const icon of manifest.icons){const r=await request(icon.src);assert.equal(r.headers.get('content-type'),'image/png');const png=Buffer.from(await r.arrayBuffer());const [w,h]=icon.sizes.split('x').map(Number);assert.equal(png.readUInt32BE(16),w);assert.equal(png.readUInt32BE(20),h)}
@@ -39,6 +39,16 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/research/export?date=2026-12-20')).status,401);
  const login=await request('/api/login','POST',{email:'owner@example.com',password:'local-test-password'});assert.equal(login.status,200);
  const owner=login.headers.get('set-cookie').split(';')[0],who=await(await request('/api/me','GET',null,owner)).json();assert.equal(who.role,'OWNER');
+ for(const route of ['/api/owner/lab11','/api/owner/lab11/report','/api/owner/execution'])assert.equal((await request(route)).status,401);
+ assert.equal((await request('/lab11.js')).status,200);
+ const lab=await(await request('/api/owner/lab11','GET',null,owner)).json();assert.equal(lab.enabled,false);assert.equal(lab.execution,false);
+ assert.equal((await request('/api/owner/lab11','POST',{enabled:true},owner)).status,403);
+ assert.equal((await request('/api/owner/lab11','POST',{enabled:true},owner,who.csrf)).status,503);
+ assert.equal((await request('/api/owner/lab11/report','GET',null,owner)).status,200);
+ const locked=await(await request('/api/owner/execution','GET',null,owner)).json();assert.equal(locked.mode,'DRAFT_ONLY');assert.equal(locked.manual,false);assert.equal(locked.automatic,false);
+ assert.equal((await request('/api/owner/execution/draft','POST',{symbol:'BTCUSDT',side:'LONG',stopLoss:40000,takeProfit:50000},owner)).status,403);
+ assert.equal((await request('/api/owner/execution/activate','POST',{enabled:true},owner,who.csrf)).status,404);
+
  assert.equal((await(await request('/api/owner/replay','GET',null,owner)).json()).status,'IDLE');
  assert.equal((await request('/api/owner/replay/report','GET',null,owner)).status,404);
  assert.equal((await request('/api/owner/replay','POST',{days:7},owner)).status,403);
@@ -85,6 +95,9 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/users','POST',{email:'basic@example.com',password:'subscriber-pass-123',plan:'BASIC',days:30},owner,who.csrf)).status,201);
  const b=await request('/api/login','POST',{email:'basic@example.com',password:'subscriber-pass-123'});assert.equal(b.status,200);const subscriber=b.headers.get('set-cookie').split(';')[0];
  const sub=await(await request('/api/me','GET',null,subscriber)).json();assert.equal(sub.role,'SUBSCRIBER');
+ for(const route of ['/api/owner/lab11','/api/owner/lab11/report','/api/owner/execution'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
+ for(const route of ['/api/owner/lab11','/api/owner/execution/draft'])assert.equal((await request(route,'POST',{},subscriber,sub.csrf)).status,403);
+
  for(const route of ['/api/owner/replay','/api/owner/replay/report'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
  assert.equal((await request('/api/owner/replay','POST',{days:7},subscriber,sub.csrf)).status,403);
  assert.equal((await request('/api/owner/replay/cancel','POST',{},subscriber,sub.csrf)).status,403);assert.equal(sub.plan,'BASIC');

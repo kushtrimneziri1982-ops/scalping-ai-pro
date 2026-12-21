@@ -16,6 +16,7 @@ function tab(id){
  if(id==='users'&&me.role==='OWNER')loadUsers().catch(e=>notify(e.message));
  if(id==='research'&&me.role==='OWNER')loadResearch();
  if(id==='replay'&&me.role==='OWNER'&&typeof window.loadReplay==='function')window.loadReplay();
+ if(['lab11','execution'].includes(id)&&me.role==='OWNER'&&typeof window.loadLab11Tab==='function')window.loadLab11Tab(id);
  if(['charts','performance'].includes(id)&&me.role==='OWNER'&&typeof window.loadInsightsTab==='function')window.loadInsightsTab(id);
  if(id==='backtest'&&me.role==='OWNER')loadBacktest().catch(e=>notify(e.message));
  if(id==='settings'&&me.role==='OWNER')loadJournal().catch(e=>notify(e.message));

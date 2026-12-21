@@ -67,7 +67,7 @@ test('cost sensitivity and funding use confirmed history; missing funding is unk
 test('dedup is chronological across split; all variants use same selected cases',async()=>{
  const prepared=[obs(),obs(5)].map(o=>{const bars=verifiedBars(raw(o),o,NOW);return {o,bars,features:priorFeatures(bars,o),funding:[]}});
  const r=await comparePrepared(prepared.reverse(),E+5*M);
- assert.equal(r.results.length,21);const d=r.results.find(x=>x.variant==='dedup'&&x.cost==='base'),base=r.results.find(x=>x.variant==='baseline'&&x.cost==='base');
+ assert.equal(r.results.length,36);const d=r.results.find(x=>x.variant==='dedup'&&x.cost==='base'),base=r.results.find(x=>x.variant==='baseline'&&x.cost==='base');
  assert.equal(base.overall.closed,2);assert.equal(d.overall.closed,1);assert.equal(d.rows[1].reason,'DUPLICATE_WINDOW');assert.equal(d.late.filtered,1);assert.equal(d.late.net,null);
  assert.equal(r.audit.sampleInsufficient,true);
  assert.ok(r.results.every(x=>x.overall.candidates===2));
