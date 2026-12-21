@@ -32,7 +32,7 @@ function signalCard(s){
  return card
 }
 function putSignals(id,list){const p=$(id);p.replaceChildren();if(!list.length)p.append(el('p','Nuk ka sinjale të vlefshme për momentin.','muted'));for(const s of list)p.append(signalCard(s))}
-const engineData=[['Multi-timeframe','1m · 3m · 5m · 15m · 1h'],['Teknike','EMA, RSI, MACD, ATR, VWAP'],['Qirinjtë','Engulfing, Doji, Pin Bar, Inside Bar'],['Smart Money','BOS, sweep, FVG — heuristika'],['Futures & order flow','Funding, OI, spread, delta, imbalance'],['Lajmet makro','Federal Reserve RSS, vetëm informim'],['On-chain / ML','Në plan, jo aktiv'],['Risk Engine','Kontrolli manual dhe automatik · preview'],['Backtest','8 strategji historike · vetëm virtual'],['Ekzekutimi LIVE','Jo aktiv']];
+const engineData=[['Multi-timeframe','1m · 3m · 5m · 15m · 1h'],['Teknike','EMA, RSI, MACD, ATR, VWAP'],['Qirinjtë','Engulfing, Doji, Pin Bar, Inside Bar'],['Smart Money','BOS, sweep, FVG — heuristika'],['Futures & order flow','Funding, OI, spread, delta, imbalance'],['Lajmet makro','Federal Reserve RSS, vetëm informim'],['On-chain / ML','Në plan, jo aktiv'],['Risk Engine','Kontrolli manual dhe automatik · preview'],['Backtest','10 strategji historike · vetëm virtual'],['Ekzekutimi LIVE','Jo aktiv']];
 function renderEngines(){$('engines').replaceChildren(...engineData.map(([name,status])=>{const x=el('div',name,'engine');x.append(el('small',status));return x}))}
 function renderPlans(plans){
  const features={FREE:['3 sinjale/ditë, me 15 min vonesë','Nivelet Entry, SL, TP'],BASIC:['15 sinjale/ditë','Score, strukturë dhe timeframe'],PRO:['Pa limit ditor','Detaje Futures, order flow dhe lajme'],ELITE:['Pa limit ditor','Të gjitha detajet aktuale; on-chain/ML në plan']};
@@ -117,17 +117,19 @@ function backtestCompare(r){
 }
 function syncBacktestMode(){
  const f=$('backtest-form'),batch=f.elements.mode?.value==='batch';
- $('single-symbol-label').hidden=batch;$('batch-symbol-label').hidden=!batch;$('batch-explain').hidden=!batch;
- f.elements.symbol.disabled=batch;f.elements.symbol.required=!batch;f.elements.symbols.disabled=!batch;f.elements.symbols.required=batch;
+ $('single-symbol-label').hidden=batch;$('batch-symbol-label').hidden=!batch;$('batch-windows-label').hidden=!batch;$('batch-explain').hidden=!batch;
+ f.elements.symbol.disabled=batch;f.elements.symbol.required=!batch;f.elements.symbols.disabled=!batch;f.elements.symbols.required=batch;f.elements.windows.disabled=!batch;
+ const days=Number(f.elements.days.value)*(batch?Number(f.elements.windows.value):1),end=f.elements.endDate.value?Date.parse(f.elements.endDate.value+'T00:00:00Z'):Math.floor(Date.now()/3600000)*3600000;
+ $('backtest-planned').textContent=Number.isFinite(end)&&Number.isFinite(days)?'Periudha e planifikuar UTC: '+new Date(end-days*86400000).toISOString().slice(0,10)+' – '+new Date(end).toISOString().slice(0,10)+' · '+days+' ditë gjithsej.':'Kontrollo datën.';
 }
 function restoreBacktestForm(){
  try{const saved=JSON.parse(localStorage.getItem('scalping-backtest-form')||'null');if(!saved){syncBacktestMode();return}
- const f=$('backtest-form');for(const k of ['mode','symbol','symbols','days','capital','notional','feePct','slippagePct','endDate'])if(saved[k]!==undefined&&f.elements[k])f.elements[k].value=saved[k];
+ const f=$('backtest-form');for(const k of ['mode','symbol','symbols','windows','days','capital','notional','feePct','slippagePct','endDate'])if(saved[k]!==undefined&&f.elements[k])f.elements[k].value=saved[k];
  }catch{}
  syncBacktestMode();
 }
 function saveBacktestForm(){
- try{const f=$('backtest-form'),values={...Object.fromEntries(new FormData(f)),symbol:f.elements.symbol.value,symbols:f.elements.symbols.value};localStorage.setItem('scalping-backtest-form',JSON.stringify(values))}catch{}
+ try{const f=$('backtest-form'),values={...Object.fromEntries(new FormData(f)),symbol:f.elements.symbol.value,symbols:f.elements.symbols.value,windows:f.elements.windows.value};localStorage.setItem('scalping-backtest-form',JSON.stringify(values))}catch{}
 }
 function resultTable(headers,rows){
  const box=el('div',undefined,'scroll'),table=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody');
@@ -137,10 +139,11 @@ function resultTable(headers,rows){
 }
 function renderBatch(r,result){
  const o=r.options;
- result.replaceChildren(el('h3','Testim në grup · V5'),el('p',o.symbols+' · '+date(r.start)+' – '+date(r.end)+' · '+o.days+' ditë për periudhë · '+r.cases.length+' raste të pavarura për skenar.'),el('p','Kapitali virtual '+fmt(o.capital,2)+' USDT për rast · notional '+fmt(o.notional,2)+' USDT · x1 · komision '+o.feePct+'% për anë.'),el('p','Slippage për anë: '+r.scenarios.map(x=>x.name+' '+fmt(x.slippagePct,3)+'%').join(' · ')));
+ result.replaceChildren(el('h3',r.version==='batch-v2'?'Testim në grup · V6':'Testim në grup · V5'),el('p',o.symbols+' · '+date(r.start)+' – '+date(r.end)+' · '+o.days+' ditë për periudhë · '+(o.windows||2)+' periudha · '+r.cases.length+' raste të pavarura për skenar.'),el('p','Kapitali virtual '+fmt(o.capital,2)+' USDT për rast · notional '+fmt(o.notional,2)+' USDT · x1 · komision '+o.feePct+'% për anë.'),el('p','Slippage për anë: '+r.scenarios.map(x=>x.name+' '+fmt(x.slippagePct,3)+'%').join(' · ')));
  result.append(el('h3','Krahasimi i kostove'),resultTable(['Strategjia','Tregtime bazë','PNL ulët','PNL bazë','PNL stres','Raste pozitive bazë','Filtri'],r.summary.map(s=>[s.name,String(s.measures.base.count),fmt(s.measures.low.net,4),fmt(s.measures.base.net,4),fmt(s.measures.stress.net,4),s.measures.base.positiveCases+'/'+s.measures.base.cases,s.status])));
  result.append(el('p','Shumat janë PNL USDT nga simulime me kapital të veçantë; jo kthim i një portofoli të vetëm.','muted'));
- result.append(resultTable(['Strategjia','30% neto bazë','30% neto stres','Drawdown më i lartë bazë %','Raste pozitive stres'],r.summary.map(s=>[s.name,fmt(s.measures.base.holdoutNet,4),fmt(s.measures.stress.holdoutNet,4),fmt(s.measures.base.worstDrawdown,3),s.measures.stress.positiveCases+'/'+s.measures.stress.cases])));
+ result.append(resultTable(['Strategjia','Kthim mesatar bazë %','30% neto bazë','30% neto stres','Drawdown më i lartë bazë %','Raste pozitive stres'],r.summary.map(s=>[s.name,fmt(s.measures.base.meanReturnPct??100*s.measures.base.net/(o.capital*s.measures.base.cases),4),fmt(s.measures.base.holdoutNet,4),fmt(s.measures.stress.holdoutNet,4),fmt(s.measures.base.worstDrawdown,3),s.measures.stress.positiveCases+'/'+s.measures.stress.cases])));
+ if(r.version==='batch-v2')result.append(resultTable(['Strategjia','Rasti më i dobët bazë','30% raste pozitive bazë','Minimum tregtime bazë'],r.summary.map(s=>[s.name,fmt(s.measures.base.worstNet,4),s.measures.base.positiveHoldouts+'/'+s.measures.base.cases,String(s.measures.base.minTrades)])));
  for(const c of r.cases){
   const details=el('details',undefined,'details');details.append(el('summary',c.symbol+' · '+date(c.start)+' – '+date(c.end)));
   for(const sc of c.scenarios){details.append(el('h3',sc.name+' · '+fmt(sc.slippagePct,3)+'%'),resultTable(['Strategjia','Tregtime','PNL neto','PF','Drawdown %','30% fundore','PNL bruto','Komisione','Slippage'],sc.results.map(s=>[s.name,String(s.all.count),fmt(s.all.net,4),fmt(s.all.profitFactor,2),fmt(s.all.maxDrawdown,2),fmt(s.holdout.net,4),fmt(s.all.gross,4),fmt(s.all.fees,4),fmt(s.all.slippage,4)])))}
@@ -157,9 +160,9 @@ function renderBacktest(job){
  status.textContent='Përfunduar · '+date(job.finishedAt);
  if(backtestRendered===job.finishedAt)return;backtestRendered=job.finishedAt;
  const r=job.result,o=r.options;
- if(r.version==='batch-v1'){renderBatch(r,result);return}
+ if(r.version==='batch-v1'||r.version==='batch-v2'){renderBatch(r,result);return}
  result.replaceChildren(el('p',r.symbol+' · '+date(r.start)+' – '+date(r.end)),el('p',r.candles+' qirinj 1m · '+r.fundingEvents+' ngjarje funding · Warmup: '+r.warmupCandles+' qirinj'),el('p','Kapitali virtual '+fmt(o.capital,2)+' USDT · notional '+fmt(o.notional,2)+' USDT · x1 · komision '+o.feePct+'% · slippage '+o.slippagePct+'% për anë.'),el('p','Kontrolli i fundit fillon: '+date(r.split)+'. Çdo strategji testohet me të njëjtin kapital fillestar.'));
- result.prepend(el('p',r.version==='historical-v3'?'V5 · 8 strategji':r.version==='historical-v2'?'V4 · 6 strategji':'Rezultat nga versioni i mëparshëm','muted'));
+ result.prepend(el('p',r.version==='historical-v4'?'V6 · 10 strategji':r.version==='historical-v3'?'V5 · 8 strategji':r.version==='historical-v2'?'V4 · 6 strategji':'Rezultat nga versioni i mëparshëm','muted'));
  result.append(backtestCompare(r));
  for(const s of r.results){
   const a=el('article',undefined,'signal');a.append(el('h2',s.name),backtestStats('E gjithë periudha',s.all),backtestStats('Segmenti i fundit 30%',s.holdout));
