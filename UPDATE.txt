@@ -1,44 +1,35 @@
-SCALPING AI PRO — përditësimi v0.11.0 -> v0.12.0
+SCALPING AI PRO — përditësimi v0.12.0 -> v0.13.0
 
-Përgatitja në branch, jo drejtpërdrejt në main. Mos ndrysho DATA_DIR,
-mos fshi volume /data dhe mos ndal Laboratorin LIVE ose V11.
-Përpara merge eksportoji arkivat ditore të disponueshme, raportin
-e sinjaleve dhe raportin V11. Ruaj numëruesin e matjeve dhe statuset.
-Deployment mund të sjellë një ndërprerje të shkurtër; mos premto zero
-downtime me volume të vetëm. Prit konfirmimin dhe bëj vetëm një merge.
+V0.13 përgatitur veçmas. Nuk është bërë deploy. Mos ndrysho DATA_DIR,
+mos fshi volume /data, mos ndal Laboratorin LIVE, V11 ose Portofolin V12.
+Përpara merge shkarko arkivat ditore, raportet e sinjaleve, V11/V12;
+shëno numëruesit dhe statuset. Deployment mund të shkaktojë një pauzë.
+Prit konfirmimin dhe bëj vetëm një merge.
 
-1. Në main krijo branch update-v012.
-2. Brenda dosjes engines ngarko 2 skedarët:
-   portfolio12.js
-   quality12.js
-3. Brenda dosjes public ngarko 3 skedarët:
-   app.js
-   index.html
-   portfolio12.js
-4. Brenda dosjes test ngarko 4 skedarët:
-   server.test.js
-   portfolio12.test.js
-   portfolio12-ui.test.js
-   quality12.test.js
-5. Në rrënjë ngarko 5 skedarët:
-   server-future.js
-   package.json
-   package-lock.json
-   README.md
-   UPDATE.txt
-6. Kontrollo pull request me base main / compare update-v012.
-   Duhet të jenë 14 skedarë të ndryshuar. Kontrollo emrat/dosjet.
-   Mos bëj merge nëse mungon një skedar ose ka ndryshime të papritura.
-7. Pas backup-it, merge dhe prit Railway SUCCESS.
-   /health: version 0.12.0, execution false; kontrollo /data dhe
-   numëruesin e Laboratorit LIVE, ciklin e fundit, V11 ON,
-   raportet e mëparshme dhe njoftimet.
-8. Portofoli V12 është OFF deri në aktivizim të pronarit.
-   Parametrat virtualë fiksohen në nisjen e parë. Për të vazhduar
-   portofolin, mos ndrysho parametrat dhe mos fshi portfolio12.json.
-   Hap Cilësia e të dhënave për diagnostikën e arkivit të 24h.
-   V12 nuk dërgon urdhra realë ose demo dhe nuk kërkon çelësa të rinj.
-   Mos shto API key, secret, skedar .env, data, ose node_modules në GitHub.
+1. Në main krijo branch update-v013.
+2. Brenda engines ngarko 1 skedar: demo13.js
+3. Brenda public ngarko 3 skedarë:
+   app.js, index.html, demo13.js
+4. Brenda test ngarko 3 skedarë:
+   server.test.js, demo13.test.js, demo13-ui.test.js
+5. Në rrënjë ngarko 5 skedarë:
+   server-future.js, package.json, package-lock.json, README.md, UPDATE.txt
+   .env.example është vetëm model opsional (pa çelësa); nëse ngarkohet
+   gjithashtu, 13 në vend të 12 skedarëve të ndryshuar.
+6. Pull request: base main / compare update-v013. Kontrollo 12 skedarë
+   (13 nëse .env.example). Mos bëj merge nëse mungon një skedar.
+7. Pas backup-it dhe konfirmimit bëj merge. /health: version 0.13.0,
+   execution false. Kontrollo /data, matjet, ciklin e fundit, V11/V12 ON
+   (nëse kanë qenë ON), raportet. Mos e bëj deploy vetëm për testim
+   nëse dëshiron që mbledhja të mos ndërpritet fare.
+8. Binance Demo V13 është OFF. Mos vendos DEMO_TRADING_ENABLED=true
+   ende. Së pari verifikojmë ruajtjen e të dhënave, pastaj konfigurimin
+   me çelësa të veçantë Demo dhe test pa pozicion sipas README.md.
+   Nuk dërgon urdhra realë. Mos përdor çelësat realë në modulin Demo.
+9. Para aktivizimit të manualit/AUTO duhet test i pranuar nga API Demo.
+   Një tentativë për armatosje. Armatosja nuk mbijeton restart-in.
+   Mos e fshi demo13.json nëse pozicioni/urdhri mbetet i paqartë.
 
-Nëse ndodh gabim: mos fshi volume dhe mos nis restart-e të përsëritura.
-Kontrollo log-et; rollback vetëm kur është e nevojshme dhe pas backup-it.
+Nëse ka gabim: mos fshi volume; kontrollo log-et dhe arkivat. Nëse ka
+rast Demo aktiv/ATTENTION, kontrollo llogarinë direkt në Binance Demo.
+Mos vendos .env, çelësa, data apo node_modules në GitHub.

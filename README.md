@@ -353,3 +353,84 @@ Të gjitha variantet mbeten virtuale 100 USDT nominal, x1, komision 0.05% dhe sl
 - Testet lokale ushtrojnë rrezikun virtual, rendin kohor, rezervimet,
   kreditimin e vonuar, humbjen ditore UTC, hendekun e të dhënave,
   persistencën dhe autorizimet. Nuk testojnë përfitimin në treg real.
+
+## v0.13.0 — Binance Futures Demo V13 (OWNER)
+
+Zgjerim i v0.12.0, jo zëvendësim i Laboratorit LIVE. Ky modul është
+eksperiment për integrimin me API-në **Demo**; nuk është provë e
+fitimprurësisë së strategjive. Ekzekutimi real mbetet OFF. Nuk ndryshon
+motorët e v0.12, skedarët e tyre, njoftimet apo konfigurimin e volume.
+
+### Aktivizimi me dy hapa
+
+1. Ngarko versionin në branch të veçantë dhe verifiko sipas UPDATE.txt.
+   Para merge ruaj eksportet dhe shëno matjet/statuset. Një deploy me
+   volume mund të ndërpresë përkohësisht mbledhjen. Mos fshi /data.
+2. Fillo me Demo OFF. Vetëm në llogarinë zyrtare Binance Demo Futures
+   (jo llogari real), krijo një çift çelësash HMAC të dedikuar. Përdor
+   llogari të dedikuar pa pozicione ose urdhra, One-way, Single-asset,
+   leverage x1 (BTCUSDT/ETHUSDT). Mos i jep çelësit leje të panevojshme.
+   Mbaji çelësat në Railway Variables, jo në GitHub, chat ose shfletues:
+   DEMO_API_KEY dhe DEMO_API_SECRET. Mos ndrysho BINANCE_API_KEY/SECRET.
+   DEMO_TRADING_ENABLED=false (parazgjedhja).
+3. Pas deploy kontrollo /health, Laboratori LIVE, V11 dhe Portofoli V12.
+   Hap Binance Demo V13. Kontrollo llogarinë, bilancin dhe statusin.
+   Plotëso çiftin, anën, nominalin virtual, SL dhe TP të vlefshme për
+   çmimin DEMO; shtyp Testo në Binance Demo (pa pozicion). Test endpoint
+   nuk ekzekuton urdhër; nuk është provë e mbushjes/SL/TP.
+4. Vetëm pas këtij testi të verifikuar, nëse pronari vendos ta provojë
+   një mbushje Demo, vendos DEMO_TRADING_ENABLED=true. Ky ndryshim mund
+   të nisë redeploy; përsërit kontrollin dhe testin. Armatos manual dhe
+   konfirmo Dërgo urdhër manual DEMO. Verifiko në Binance Demo direkt:
+   pozicionin, SL/TP dhe mbylljen. Vetëm më pas provo AUTO. Asnjë mënyrë
+   nuk përdor para reale, as nuk aktivizohet vetë pas restart-it.
+
+### Rregullat e eksperimentit
+
+- Host i fiksuar https://demo-fapi.binance.com; endpoint-et e lejuara
+  janë të listuara në engines/demo13.js. Pa fallback real; çelësat realë
+  nuk përdoren. Kërkesat nuk ndjekin redirect dhe nuk ripërsërisin POST
+  të paqartë. Log-u dhe raporti nuk përmbajnë çelësat.
+- Nominal i kërkuar 10–250 USDT Demo; nuk rritet për të plotësuar
+  minimumin. x1; IOC me limit të kufizuar (0.15% nga kuota përkatëse),
+  mund të mbushet pjesërisht ose aspak. Çdo hyrje kontrollohet përsëri
+  me të dhënat Demo, kontratën aktuale, bilancin, çmimet dhe historinë
+  e realizuar të ditës UTC. Marrëveshje me një tentativë, 15 minuta nga
+  armatosja, maksimumi 3 tentativa UTC/ditë, një pozicion i gjurmuar.
+- Kufij paraprakë të zgjedhur për v0.13: humbja e modeluar për rast
+  maksimumi 2 USDT, 1% e wallet Demo ose buxheti ditor i mbetur (më
+  i vogli); buxheti ditor min(10 USDT, 2% e wallet minus PNL ditore).
+  Përllogaritja ditore është përafrim nga realized PNL, komisionet dhe
+  funding në USDT; nuk korrigjon transferet dhe nuk është limit i
+  garantuar. Modeli i kostos .4% nuk është tarifë faktike. Risku dhe
+  shpërblimi neto i vlerësuar duhet të përputhen me filtrin e kodit.
+- AUTO: vetëm sinjal i ri BTC/ETH nga skaneri kryesor me |score| >=70,
+  i regjistruar pas armatosjes, i freskët dhe me çmim Demo brenda .3%
+  të referencës LIVE. Nuk zgjedh variante V11/V12, nuk mëson/optimizon
+  parametrat. Armatosja konsumohet edhe nëse preflight bllokon hyrjen.
+- Pas hyrjes, verifikohet statusi terminal dhe sasia; pastaj përpiqet të
+  vendosë STOP_MARKET dhe TAKE_PROFIT_MARKET conditional closePosition
+  me MARK_PRICE. SL/TP janë kërkesa të veçanta, jo një urdhër atomik.
+  Nëse mungon mbrojtja, provohet një mbyllje reduceOnly vetëm kur
+  ekspozimi përputhet me rastin e gjurmuar. Kur nuk mund të verifikohet
+  gjendja, ATTENTION bllokon hyrjet e tjera; kontrollo direkt Demo.
+  Nuk garantohet mbyllja në rast gap, rrjet të dështuar ose restart.
+  Kontroll periodik dhe tentativë mbylljeje pas 60 minutash për rastin
+  PROTECTED. Ndalimi i hyrjeve nuk anulon një kërkesë tashmë dërguar e
+  nuk mbyll pozicionin. Mos tregto paralelisht në llogarinë e dedikuar.
+- Arkivi demo13.json është i veçantë në DATA_DIR; nuk ndryshon
+  research.json, arkivat NDJSON ose portofolin. Mos e fshi për të
+  zhbllokuar një rast të paqartë. Mos ndrysho çelësat nëse ka rast aktiv.
+  Arkivi i korruptuar ose i lidhur me çelës tjetër bllokon modulin.
+  Nëse ndryshon llogaria Demo pas përfundimit, ruaj arkivin e vjetër
+  dhe kërko procedurë migrimi. Mos kopjo të dhëna private në GitHub.
+- Një instancë serveri me volume; nuk ka koordinim të shumë replikave.
+  V0.13 është testuar lokalisht me API të simuluar dhe testet e
+  regresionit. Nuk është testuar kundrejt llogarisë aktuale Demo,
+  nuk konfirmon leje/fill të saktë apo disponueshmëri rajonale.
+
+Dokumentacioni i Binance (kontrolluar gjatë zhvillimit):
+https://developers.binance.com/docs/derivatives/usds-margined-futures/general-info
+https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Order
+https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Algo-Order
+https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Order-Test
