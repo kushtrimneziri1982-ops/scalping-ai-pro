@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><meta name="theme-color" content="#0b1018"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.14.0"></script><script defer src="/pwa.js?v=0.14.0"></script><script defer src="/insights.js?v=0.14.0"></script><script defer src="/replay.js?v=0.14.0"></script><script defer src="/lab11.js?v=0.14.0"></script><script defer src="/portfolio12.js?v=0.14.0"></script><script defer src="/demo13.js?v=0.14.0"></script></head>
+<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><meta name="theme-color" content="#0b1018"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.18.0"></script><script defer src="/pwa.js?v=0.18.0"></script><script defer src="/insights.js?v=0.18.0"></script><script defer src="/replay.js?v=0.18.0"></script><script defer src="/lab11.js?v=0.18.0"></script><script defer src="/portfolio12.js?v=0.18.0"></script><script defer src="/demo13.js?v=0.18.0"></script><script defer src="/strategy16.js?v=0.18.0"></script><script defer src="/validation17.js?v=0.18.0"></script><script defer src="/ops18.js?v=0.18.0"></script></head>
 <body>
 <section id="login" class="login-shell">
  <form id="login-form" class="login-card">
@@ -12,7 +12,7 @@
 </section>
 <div id="app" class="shell" hidden>
  <aside><div class="brand"><span class="logo">S</span><span>SCALPING <b>AI</b><small>PRO</small></span></div>
- <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button data-tab="notifications">Njoftimet</button><button class="owner" data-tab="charts">Grafikët &amp; analiza</button><button class="owner" data-tab="performance">Statistikat &amp; kalendari</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="replay">Replay V11</button><button class="owner" data-tab="lab11">Strategjitë LIVE V11</button><button class="owner" data-tab="portfolio12">Portofoli V12</button><button class="owner" data-tab="quality12">Cilësia e të dhënave</button><button class="owner" data-tab="demo13">Binance Demo V14</button><button class="owner" data-tab="execution">Përgatitje Binance</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
+ <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button data-tab="notifications">Njoftimet</button><button class="owner" data-tab="charts">Grafikët &amp; analiza</button><button class="owner" data-tab="performance">Statistikat &amp; kalendari</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="replay">Replay V11</button><button class="owner" data-tab="lab11">Strategjitë LIVE V11</button><button class="owner" data-tab="portfolio12">Portofoli V12</button><button class="owner" data-tab="quality12">Cilësia e të dhënave</button><button class="owner" data-tab="strategy16">Strategjitë V17</button><button class="owner" data-tab="validation17">Validimi &amp; arkivi V17</button><button class="owner" data-tab="ops18">Qendra V18</button><button class="owner" data-tab="demo13">Binance Demo V18</button><button class="owner" data-tab="execution">Përgatitje Binance</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
  <div class="aside-bottom"><div id="identity"></div><button id="logout">Dil</button></div>
  </aside>
  <main>
@@ -22,7 +22,7 @@
  <article><span>BURIMI I TË DHËNAVE</span><strong>Binance</strong><small>Vetëm tregu Futures</small></article>
  <article><span>SINJALET E DISPONUESHME</span><strong id="signal-count">—</strong><small id="updated">Në pritje</small></article>
  <article class="owner"><span>BILANCI PRIVAT</span><strong id="balance">—</strong><small id="account-status">API e pakonfiguruar</small></article>
- <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.14.0</small></article>
+ <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.18.0</small></article>
  </div><section class="panel owner"><div class="panel-head"><h2>Market scanner</h2><span id="quote-status" class="badge warn">Duke u lidhur…</span></div><p id="price-updated" class="muted">Çmimi i fundit i kontratës Futures · cikël 2–5 sekonda</p><div class="scroll"><table><thead><tr><th>Çifti</th><th>Çmimi i fundit</th><th>24h</th><th>Volumi USDT</th></tr></thead><tbody id="market-rows"></tbody></table></div></section>
  <section class="panel"><div class="panel-head"><h2>Sinjalet e fundit</h2><button data-go="signals">Shiko të gjitha</button></div><div id="recent-signals" class="cards"></div></section>
  <section class="panel owner"><h2>Motorët e analizës</h2><div class="engines" id="engines"></div></section></section>
@@ -155,9 +155,85 @@
  <section id="quality12" class="tab owner" hidden>
   <section class="panel"><div class="panel-head"><h2>Cilësia e mbledhjes</h2><button id="quality12-refresh">Rifresko</button></div>
   <p>Kontroll vetëm lexim i arkivit NDJSON në 24 orët e fundit UTC, pa kërkesa të reja në Binance. Shënon distancat mes dy matjeve mbi 150 sekonda; numri i boshllëqeve nuk është numri i minutave të humbura.</p>
-  <p id="quality12-status" role="status" class="muted">Në pritje.</p><div id="quality12-metrics"></div><div id="quality12-files"></div></section>
+  <p id="quality12-status" role="status" class="muted">Në pritje.</p><div id="quality12-metrics"></div><div id="quality15-monitor"></div><div id="quality12-files"></div><button id="quality15-download" type="button" disabled>Shkarko kontrollin e mbledhjes (JSON)</button></section>
   <section class="panel"><h2>Matjet BTC dhe ETH</h2><div id="quality12-table"></div><div id="quality12-gaps"></div>
   <p class="muted">Plotë = order book, OI, funding dhe flow të pranishme. Matjet e pjesshme nuk llogariten si të plota. Nuk llogaritet mungesë para matjes së parë apo pas të fundit; mosha e matjes së fundit tregohet veçmas.</p></section>
+ </section>
+ <section id="strategy16" class="tab owner" hidden>
+  <section class="panel"><div class="panel-head"><h2>Laboratori i strategjive</h2><span class="badge">VIRTUAL · x1</span></div>
+   <p>Ndërto variante nga sinjalet e regjistruara BTC/ETH. Parametrat ruhen pa deploy të ri. Origjinali krahasohet automatikisht. Nuk ndryshon skanerin apo mbledhjen LIVE.</p>
+   <form id="s16-form" class="form-grid">
+    <label>Emri i variantit<input name="name" maxlength="60" required placeholder="Trend + filtra"></label>
+    <label>Çifti<select name="symbol"><option value="BOTH">BTC &amp; ETH</option><option>BTCUSDT</option><option>ETHUSDT</option></select></label>
+    <label>Drejtimi<select name="side"><option value="BOTH">LONG &amp; SHORT</option><option>LONG</option><option>SHORT</option></select></label>
+    <label>Minimumi |score|<input name="minScore" type="number" min="0" max="100" value="65" required></label>
+    <label>Regjimi<select name="trend"><option value="ANY">Çdo regjim</option><option value="ALIGNED">Trend në drejtimin e sinjalit</option><option value="RANGE">Konsolidim</option></select></label>
+    <label>Volatiliteti<select name="volatility"><option value="ANY">Çdo volatilitet</option><option value="LOW">I ulët</option><option value="NORMAL">Normal</option><option value="HIGH">I lartë</option></select></label>
+    <label>Orari UTC i sinjalit<select name="session"><option value="ALL">24 orë</option><option>00-08</option><option>08-16</option><option>16-24</option></select></label>
+    <label>Minimumi ADX<input name="minAdx" type="number" min="0" max="100" value="0" required></label>
+    <label>Minimumi ATR 5m (% e çmimit)<input name="minAtrPct" type="number" min="0" max="5" step=".01" value="0" required></label>
+    <label>Maks. distancë në drejtim EMA9 / ATR<input name="maxChase" type="number" min="0" max="10" step=".1" value="2" required></label>
+    <label>Hyrja<select name="entry"><option value="IMMEDIATE">Minuta pas sinjalit</option><option value="PULLBACK">Pullback (deri 15 min)</option></select></label>
+    <label>SL/TP<select name="levels"><option value="ORIGINAL">Nivelet e skanerit</option><option value="ATR">ATR nga çmimi i referencës</option></select></label>
+    <label>SL × ATR<input name="slAtr" type="number" min=".5" max="10" step=".1" value="1.5" required></label>
+    <label>TP × ATR<input name="tpAtr" type="number" min=".5" max="20" step=".1" value="3" required></label>
+    <div class="push-options"><label><input name="flow" type="checkbox"> Konfirmim CVD</label><label><input name="fundingGuard" type="checkbox"> Funding në drejtim ≤ 0.05%</label><label><input name="oiIncrease" type="checkbox"> OI në rritje (jo drejtim)</label><label><input name="book" type="checkbox"> Konfirmim order book + spread</label><label><input name="partial" type="checkbox"> Dalje 50% në gjysmë të TP</label><label><input name="protect" type="checkbox"> Mbrojtje dinamike e fitimit</label><label><input name="costFilter" type="checkbox" checked> Filtër kosto / RR neto</label></div>
+    <button class="primary">Ruaj si variant të ri</button>
+   </form>
+   <p class="muted">Zero te score/ADX/ATR nuk kërkon minimum. Nivelet ATR përdoren vetëm kur zgjidhet ATR; ATR llogaritet para sinjalit. Pullback kërkon trend të përputhur. Konfirmimet pa të dhëna bllokojnë rastin. Çdo variant është një hipotezë; për ndryshime ruaj një kopje.</p>
+  </section>
+  <section class="panel"><div class="panel-head"><h2>Variantet e ruajtura</h2><button id="s16-refresh">Rifresko</button></div><button id="s17-templates">Shto 3 modele fillestare</button><p class="muted">Modelet janë hipoteza të pakalibruara; nuk janë rekomandime tregtimi.</p><div id="s16-presets"></div>
+   <p class="muted">Zgjidh 1–6 variante nga maksimumi 12. Origjinali përfshihet gjithmonë. Heqja nga lista nuk ndryshon raportet apo studimin aktiv.</p>
+   <div class="form-grid"><label>Burimi Replay<select id="s17-source"><option value="LIVE">Arkivi LIVE (14 ditë)</option><option value="ARCHIVE">LIVE + kopjet rezervë</option></select></label><label>Data fundore UTC (opsionale, përjashtohet)<input id="s17-end-date" type="date"></label><label>Periudha Replay<select id="s16-days"><option value="1">24 orë</option><option value="3">3 ditë</option><option value="7" selected>7 ditë</option><option value="14">14 ditë</option><option value="30">30 ditë (kopje rezervë)</option><option value="60">60 ditë (kopje rezervë)</option></select></label><label>Maksimum raste<select id="s16-max"><option>30</option><option>60</option><option selected>120</option></select></label>
+   <button class="primary" id="s16-run">Nis krahasimin Replay</button><button id="s16-cancel">Anulo vetëm këtë Replay</button></div>
+   <p id="s16-job" role="status"></p><p id="s16-status" role="status"></p>
+  </section>
+  <section class="panel"><div class="panel-head"><h2>Eksperimenti prospektiv</h2><span class="badge" id="s16-forward-badge">OFF</span></div>
+   <p>Regjistron vetëm sinjale të reja pas nisjes; rastet e regjistruara para minutës së hyrjes vlerësohen pas 62 minutave. Variantet mbeten të fiksuara. Zgjidh periudhën dhe numrin maksimal para nisjes.</p>
+   <div class="form-grid"><label>Kohëzgjatja e studimit<select id="s17-forward-days"><option value="7">7 ditë</option><option value="14" selected>14 ditë</option><option value="30">30 ditë</option></select></label><label>Kufiri i regjistrimeve<select id="s17-forward-max"><option value="120" selected>120</option><option value="240">240</option></select></label><button class="primary" id="s16-start">Nis eksperiment me variantet e zgjedhura</button><button id="s16-stop">Ndalo regjistrimet e studimit</button></div>
+   <div id="s16-forward"></div><p class="muted">Ndalimi prek vetëm regjistrimet e reja V16; rastet në pritje vlerësohen kur të maturohen. Studimi i mëparshëm arkivohet kur nis një i ri. Mbledhja LIVE, V11 dhe V12 mbeten të pavarura.</p>
+  </section>
+  <section class="panel"><div class="panel-head"><h2>Rezultatet dhe historiku</h2><button id="s16-export">Shkarko JSON</button></div>
+   <label>Raporti<select id="s16-report"></select></label><div id="s16-results"></div>
+   <p class="muted">100 USDT nominal për rast, x1 · komision 0.05% për anë · slippage 0.05%, 0.10%, 0.20% · funding historik · maksimumi 60 min nga hyrja e planifikuar. Këto janë raste të pavarura me mbivendosje të mundshme, jo portofol apo urdhra të Binance Demo. Filtri fillestar V16 kërkon 50 mbyllje bazë dhe stres, 20 në 30% fundore për secilin, PNL pozitive dhe PF &gt; 1 (ose fitime pa humbje) në të gjithë dhe fundin; pa boshllëqe të verifikimit. Mostra e fundit nuk është e pavarur kur është parë më herët. V17 ka validim më të rreptë në menunë Validimi &amp; arkivi. Maksimumi 8 raporte të vjetra; eksportoji para se të zëvendësohen.</p>
+  </section>
+  <section class="panel"><h2>Binance Demo · kontroll i veçantë</h2><p>Kontrollo përputhshmërinë e llogarisë dhe çiftit në Demo. Ky kontroll nuk ekzekuton variantin dhe nuk dërgon urdhër. Kufijtë Demo mbeten të pandryshuar.</p>
+   <div class="form-grid"><label>Çifti<select id="s16-demo-symbol"><option>BTCUSDT</option><option>ETHUSDT</option></select></label><button id="s16-demo-check">Kontrollo Demo (vetëm lexim)</button><button data-go="demo13">Hap Binance Demo V18</button></div><div id="s16-demo"></div>
+  </section>
+ </section>
+ <section id="validation17" class="tab owner" hidden>
+  <section class="panel"><div class="panel-head"><h2>Validimi i strategjive</h2><span class="badge">VIRTUAL · x1</span></div>
+   <p>Verifikim i raporteve të laboratorit pa kërkesa të reja në Binance. Replay është vetëm eksplorim; një studim prospektiv duhet të përfundojë para vlerësimit për kandidat.</p>
+   <div class="form-grid"><label>Raporti<select id="v17-report"></select></label><button id="v17-load" class="primary">Analizo raportin</button><button id="v17-refresh">Rifresko listën</button><button id="v17-export" disabled>Shkarko validimin JSON</button></div><p id="v17-status" role="status" class="muted">Zgjidh një raport.</p>
+   <div id="v17-summary"></div><div id="v17-ranking"></div>
+   <label>Varianti për analizë<select id="v17-variant"></select></label><div id="v17-detail"></div>
+   <p class="muted">Kontrolli V17 kërkon të paktën 50 mbyllje bazë dhe stres, 20 pas kufirit fundor plus 60 min embargo, 10 ditë me tregtime, tri blloqe kohore pozitive me ≥5 mbyllje secili, PNL/PF pozitive pas kostove, përmirësim ndaj kontrollit në të njëjtat raste, pa përqendrim mbi 50% të ditëve neto pozitive në një ditë. Për BTC+ETH kërkon ≥10 mbyllje dhe PNL pozitive për secilin. Studimi duhet të jetë mbyllur, pa raste pending dhe pa boshllëqe, me ≥90% të regjistrimeve para hyrjes. Ky raport nuk mat sinjalet që munguan krejtësisht gjatë ndërprerjeve. Asnjë kandidat nuk aktivizon tregtim.</p>
+  </section>
+  <section class="panel"><h2>Portofoli virtual · V17</h2><p class="muted">Kapital virtual 1000 USDT, nominal 100, një vend për çdo variant dhe skenar kostoje. Rezervohet deri në maturim dhe, për rastet prospektive, deri në regjistrimin e rezultatit. Edhe filtrimi pas sinjalit rezervon vendin; nuk përdoret informacion i ardhshëm. Ndalimi ditor i modeluar 2% kontrollohet pas shlyerjes; nuk garanton kufirin. Drawdown i kapitalit të shlyer, jo intraminutë. Nuk përfshin risk për pozicion, likuidime ose mbushje reale. Replay përdor kohën e modeluar +60 min; raportet e vjetra pa timestamp të rezultatit nuk supozohen të verifikuara.</p><div id="v17-portfolio"></div></section>
+  <section class="panel"><div class="panel-head"><h2>Arkivi rezervë UTC</h2><span class="badge" id="a17-badge">OFF</span></div>
+   <p>Kopjon ditët e përfunduara LIVE dhe snapshot-et e sinjaleve të ditëve më të vjetra në një folder të veçantë të të njëjtit volume. Nuk ndryshon mbledhjen ose afatin 14-ditor të burimit. Vetëm një skedar/minutë; kopjet nuk fshihen automatikisht.</p>
+   <div class="form-grid"><label>Kufiri i hapësirës<select id="a17-limit"><option value="16">16 MiB</option><option value="32">32 MiB</option><option value="64" selected>64 MiB</option></select></label><button id="a17-toggle" class="primary">Aktivizo kopjet rezervë</button><button id="a17-save-limit">Ruaj kufirin</button><button id="a17-refresh">Rifresko</button></div>
+   <p id="a17-status" role="status" class="muted"></p><div id="a17-metrics"></div><div id="a17-files"></div>
+   <p class="muted">Ndalohet kopjimi kur hapësira e lirë e mbetur është nën 128 MiB ose kufiri i zgjedhur arrihet. Nuk është backup jashtë serverit: shkarko skedarët në pajisje. Ditët tashmë të fshira nuk rikuperohen; snapshot-et e sinjaleve nuk garantojnë plotësi. Zgjidh LIVE + kopjet rezervë te Strategjitë V17 për Replay më të gjatë; kopjet nuk garantojnë mbulim të çdo dite.</p>
+  </section>
+ </section>
+ <section id="ops18" class="tab owner" hidden>
+  <section class="panel"><div class="panel-head"><h2>Monitorimi i serverit</h2><span class="badge" id="ops18-health">—</span></div>
+   <p id="ops18-status" role="status" class="muted">Duke pritur matjen e parë.</p><div id="ops18-metrics"></div>
+   <div class="form-grid"><button id="ops18-refresh">Rifresko</button><a href="/health/collector" target="_blank" rel="noopener noreferrer">Kontrolli i jashtëm i mbledhësit</a></div>
+   <p class="muted">Matje çdo minutë. CPU është përdorim mesatar në një bërthamë; RSS dhe heap janë të procesit Node, jo të gjithë shërbimit. Kufiri i memories shfaqet vetëm kur sistemi e raporton. Freskia vlerëson ciklin, BTC/ETH dhe kohën e modifikimit të arkivit, jo plotësinë e qirinjve. Kontrollo gjithashtu Cilësinë e të dhënave.</p>
+  </section>
+  <section class="panel"><h2>Alarmet &amp; raporti ditor</h2>
+   <div class="form-grid"><label><input id="ops18-alerts" type="checkbox"> Njoftime për problemet dhe raportin ditor (OWNER)</label><label><input id="ops18-daily" type="checkbox" checked> Krijo raport ditor UTC</label><button id="ops18-save" class="primary">Ruaj</button></div>
+   <p id="ops18-alert-status" class="muted"></p>
+   <p class="muted">Alarmet përdorin pajisjet push të regjistruara të pronarit. Duhen lejet e njoftimeve. Serveri i fikur nuk mund të dërgojë push; aktivizo monitorin e jashtëm sipas dokumentacionit.</p>
+   <label>Raporti<select id="ops18-report"></select></label><div class="form-grid"><button id="ops18-load">Hap raportin</button><button id="ops18-export" disabled>Shkarko JSON</button></div><div id="ops18-report-data"></div>
+   <p class="muted">Raporti për ditën e kaluar krijohet pas 02:00 UTC, maksimumi 30 raporte. Përfshin vetëm sinjalet e disponueshme dhe studimin aktual V17; rezultatet e vonuara mund të mos jenë përfshirë. Raste virtuale të pavarura, jo portofol ose fitim real.</p>
+  </section>
+  <section class="panel"><h2>Backup i enkriptuar &amp; rikuperimi</h2><div id="ops18-backup-state"></div>
+   <button id="ops18-backup" class="primary" disabled>Shkarko backup të enkriptuar (.sc18)</button><p id="ops18-backup-status" role="status" class="muted"></p>
+   <p class="muted">Kërkohet OPS18_BACKUP_KEY në Railway. Eksporti kopjon skedarët e qëndrueshëm individualisht pa ndalur mbledhësin; nuk është snapshot transaksional i të gjithë volume-it. Përmban të dhëna private të enkriptuara. Mbaje çelësin jashtë GitHub dhe ruaje kopjen jashtë Railway. Komandat e kontrollit/rikthimit janë në dokumentacion; rikthimi bëhet vetëm në folder të ri. Nuk ruan Railway Variables apo skedarë të fshirë më parë.</p>
+  </section>
  </section>
  <section id="demo13" class="tab owner" hidden>
   <section class="panel"><div class="panel-head"><h2>Binance Futures Demo</h2><span class="badge warn" id="demo13-badge">DEMO · OFF</span></div>
@@ -182,6 +258,11 @@
   </form><p id="demo13-test-status" role="status" class="muted">Në pritje të testit.</p><div id="demo13-diagnostics"></div><div id="demo13-plan"></div>
   <p class="muted">Testi pa pozicion është i detyrueshëm para aktivizimit. Një tentativë për armatosje (15 min), maksimumi 3/ditë UTC. AUTO përdor vetëm një sinjal të ri të çiftit të testuar me |score| ≥70, jo variantet V11/V12. Vlerat e planit kontrollohen edhe një herë. Hyrja IOC mund të mos mbushet ose të mbushet pjesërisht. Nuk rritet nominali për minimumin e kontratës. Pas restart-it armatosja fiket. Diagnostika nuk dërgon urdhra dhe tregon arsyet e bllokimit, edhe kur kufiri ditor është arritur.</p>
   </section>
+  <section class="panel"><h2>Historiku i llogarisë Demo</h2>
+  <p>Vetëm lexim i PNL, komisioneve, funding dhe lëvizjeve të tjera të llogarisë. Përfshin edhe tregtime jashtë këtij aplikacioni. Asnjë urdhër dhe asnjë ndryshim në kufirin ditor.</p>
+  <div class="form-grid"><label>Periudha UTC<select id="demo15-days"><option value="1">Sot UTC</option><option value="3" selected>3 ditë (përfshirë sot)</option><option value="7">7 ditë (përfshirë sot)</option></select></label><button id="demo15-history" type="button">Lexo historikun Demo</button><button id="demo15-export" type="button" disabled>Shkarko historikun JSON</button></div>
+  <p id="demo15-history-status" role="status" class="muted">Në pritje. Kufiri i një kërkese: 1 000 regjistrime; kur arrihet, zgjidh periudhë më të shkurtër.</p><div id="demo15-history-report"></div>
+  </section>
   <section class="panel"><h2>Pozicioni dhe rikontrolli Demo</h2><div id="demo13-active"></div><p id="demo13-recovery" class="muted"></p>
    <div class="form-grid"><button id="demo13-reconcile">Verifiko pozicionin / SL / TP</button><button id="demo13-close" class="danger-button">Mbyll pozicionin e këtij moduli Demo</button></div>
    <p class="muted">Ndalimi i hyrjeve nuk mbyll pozicionet. Mbyllja është reduce-only, vetëm për rastin e gjurmuar; nëse gjendja është e paqartë përdor direkt Binance Demo. SL/TP dhe mbyllja pas 60 minutash nuk garantohen kur rrjeti apo serveri dështojnë. Mos tregto paralelisht manualisht në të njëjtën llogari Demo.</p>
@@ -205,7 +286,7 @@
  </section>
  <section id="users" class="tab owner" hidden><section class="panel"><h2>Krijo abonent</h2><form id="user-form" class="form-grid"><label>Email<input required type="email" name="email"></label><label>Fjalëkalimi fillestar (min. 12)<input required minlength="12" type="password" name="password"></label><label>Paketa<select name="plan"><option>FREE</option><option>BASIC</option><option>PRO</option><option>ELITE</option></select></label><label>Ditë aktive<input type="number" min="1" max="366" name="days" value="30" required></label><button class="primary">Krijo abonimin</button></form></section><section class="panel"><h2>Abonentët</h2><div class="scroll"><table><thead><tr><th>Email</th><th>Paketa</th><th>Skadon</th><th>Statusi</th><th>Veprim</th></tr></thead><tbody id="user-rows"></tbody></table></div></section></section>
  <section id="plans" class="tab" hidden><div id="plan-list" class="plan-grid"></div><p class="muted">Asnjë paketë abonenti nuk ka akses në API private apo tregtim. Pagesat automatike nuk janë lidhur ende.</p></section>
- <footer>Scalping AI PRO · v0.14.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
+ <footer>Scalping AI PRO · v0.18.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
  </main>
 </div>
 </body></html>

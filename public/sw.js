@@ -11,17 +11,17 @@ self.addEventListener('fetch',event=>{
 const safeText=(s,fallback,max)=>typeof s==='string'?s.slice(0,max):fallback;
 self.addEventListener('push',event=>{
  let data={};try{data=event.data?.json()||{}}catch{}
- const kind=['signals','news','test'].includes(data.kind)?data.kind:'test';
- const now=Date.now(),sentAt=Number(data.sentAt),ttl=kind==='news'?900000:kind==='signals'?300000:120000;
+ const kind=['signals','news','test','ops'].includes(data.kind)?data.kind:'test';
+ const now=Date.now(),sentAt=Number(data.sentAt),ttl=kind==='news'||kind==='ops'?900000:kind==='signals'?300000:120000;
  const stale=!Number.isFinite(sentAt)||sentAt>now+60000||now-sentAt>ttl;
  const opts={body:stale?'Njoftim i vonuar. Hap aplikacionin për të dhënat aktuale.':safeText(data.body,'Hap aplikacionin për përditësimet.',250),
   icon:'/icon-192.png',badge:'/badge-96.png',tag:safeText(data.tag,'scalping-update',64),renotify:false,
-  data:{tab:kind==='signals'?'signals':kind==='news'?'news':'notifications'},timestamp:Number.isFinite(sentAt)?sentAt:now};
+  data:{tab:kind==='signals'?'signals':kind==='news'?'news':kind==='ops'?'ops18':'notifications'},timestamp:Number.isFinite(sentAt)?sentAt:now};
  event.waitUntil(self.registration.showNotification(stale?'Scalping AI PRO':safeText(data.title,'Scalping AI PRO',70),opts));
 });
 self.addEventListener('notificationclick',event=>{
  event.notification.close();
- const tab=['signals','news','notifications'].includes(event.notification.data?.tab)?event.notification.data.tab:'overview';
+ const tab=['signals','news','notifications','ops18'].includes(event.notification.data?.tab)?event.notification.data.tab:'overview';
  const url=new URL('/?open='+tab,self.location.origin).href;
  event.waitUntil((async()=>{
   const pages=await self.clients.matchAll({type:'window',includeUncontrolled:true});

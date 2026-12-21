@@ -72,6 +72,42 @@ export function demoDailyStats(wallet,income,now){
  assert(Number.isFinite(pnl)&&Number.isFinite(dayBudget),'Historia ditore Demo nuk u verifikua');
  return {realizedPnl:sums.REALIZED_PNL,commission:sums.COMMISSION,funding:sums.FUNDING_FEE,net:pnl,limit:dayBudget,remaining:Math.max(0,dayBudget+Math.min(0,pnl)),blocked:!(dayBudget>0&&pnl>-dayBudget),records:income.length,dayStart:utcDay(now),resetAt:utcDay(now)+D};
 }
+// Owner-requested read-only account history, separate from the live daily guard.
+export function summarizeDemoIncome(income,from,to){
+ assert(Number.isSafeInteger(from)&&Number.isSafeInteger(to)&&from===utcDay(from)&&to>=from&&to-from<7*D,'Periudhë Demo e pavlefshme');
+ assert(Array.isArray(income)&&income.length<=1000,'Përgjigjja e historikut Demo nuk u verifikua');
+ const rows=[],seen=new Set();let invalid=0,duplicate=0;
+ for(const r of income){
+  const time=num(r?.time),amount=num(r?.income),asset=r?.asset,type=r?.incomeType,symbol=r?.symbol??'';
+  if(!Number.isSafeInteger(time)||time<from||time>to||!Number.isFinite(amount)||typeof asset!=='string'||!/^[A-Z0-9]{1,20}$/.test(asset)||typeof type!=='string'||!/^[A-Z0-9_]{1,64}$/.test(type)||typeof symbol!=='string'||!/^[A-Z0-9_]{0,48}$/.test(symbol)){invalid++;continue}
+  const id=r.tranId;if(typeof id==='string'&&/^\d{1,40}$/.test(id)||Number.isSafeInteger(id)){
+   const key=type+':'+id;if(seen.has(key)){duplicate++;continue}seen.add(key);
+  }
+  // Deliberately omit private transaction/trade identifiers and unstructured info.
+  rows.push({time,symbol,asset,type,amount});
+ }
+ rows.sort((a,b)=>b.time-a.time);
+ const capped=income.length===1000,nonUsdt=rows.filter(r=>r.asset!=='USDT').length,complete=!capped&&!invalid&&!duplicate;
+ const newTotals=()=>({realized:0,commission:0,funding:0,net:0,other:0,records:0,nonUsdt:0});
+ const days=new Map(),bySymbol=new Map(),byAsset=new Map();
+ for(let t=from;t<=to;t+=D)days.set(t,newTotals());
+ for(const r of rows){
+  const d=days.get(utcDay(r.time));d.records++;if(r.asset!=='USDT'){d.nonUsdt++}else{
+   const field={REALIZED_PNL:'realized',COMMISSION:'commission',FUNDING_FEE:'funding'}[r.type]||'other';
+   d[field]+=r.amount;
+   if(field!=='other'){
+    const k=r.symbol||'PA ÇIFT',t=bySymbol.get(k)||newTotals();t[field]+=r.amount;t.records++;bySymbol.set(k,t);
+   }
+  }
+  const key=r.asset+':'+r.type,t=byAsset.get(key)||{asset:r.asset,type:r.type,amount:0,records:0};t.amount+=r.amount;t.records++;byAsset.set(key,t);
+ }
+ const finish=x=>({...x,net:x.realized+x.commission+x.funding});
+ const dayList=[...days].map(([at,x])=>({day:new Date(at).toISOString().slice(0,10),...finish(x)}));
+ const sum=newTotals();for(const d of dayList)for(const k of Object.keys(sum))sum[k]+=d[k];
+ const validSums=[...dayList,finish(sum),...[...bySymbol.values()].map(finish)].every(x=>['realized','commission','funding','net','other'].every(k=>Number.isFinite(x[k])))&&[...byAsset.values()].every(x=>Number.isFinite(x.amount));
+ const covered=complete&&validSums;
+ return {from,to,limit:1000,received:income.length,validRows:rows.length,invalid,duplicate,capped,nonUsdt,complete:covered,scope:'DEMO_ACCOUNT',execution:false,totals:covered?finish(sum):null,days:covered?dayList:[],symbols:covered?[...bySymbol].map(([symbol,x])=>({symbol,...finish(x)})):[],types:covered?[...byAsset.values()]:[],rows};
+}
 function configuredLeverage(symbolConfig,symbol){
  const matches=Array.isArray(symbolConfig)?symbolConfig.filter(s=>s?.symbol===symbol):[];
  return matches.length===1&&Number.isInteger(num(matches[0].leverage))&&num(matches[0].leverage)>0?num(matches[0].leverage):null;
@@ -137,7 +173,7 @@ export function createDemo13({dataDir,clock=Date.now,env=process.env,source=()=>
  const distinct=!!key&&!!secret&&key!==env.BINANCE_API_KEY&&secret!==env.BINANCE_API_SECRET;
  const client=transport??createDemoTransport({key,secret,clock});
  const configured=distinct&&client.configured,tag=configured?createHash('sha256').update(key).digest('hex').slice(0,32):null;
- const file=path.join(dataDir,'demo13.json');let state=empty(),storageError=null,busy=false,arm=null,lastTest=null,lastCheck=null,lastDiagnostic=null,lastTestError=null,recovery=null,needsRecovery=false,notice=null,lastPoll=0,generation=0;
+ const file=path.join(dataDir,'demo13.json');let state=empty(),storageError=null,busy=false,arm=null,lastTest=null,lastCheck=null,lastDiagnostic=null,lastTestError=null,lastHistoryRequest=null,recovery=null,needsRecovery=false,notice=null,lastPoll=0,generation=0;
  try{if(fs.existsSync(file)){const s=JSON.parse(fs.readFileSync(file,'utf8'));assert(validState(s),'Schema');state=s;needsRecovery=!!state.active}}catch{storageError='Arkivi Demo nuk lexohet; nuk mbishkruhet'}
  const matches=()=>!state.credentialTag||state.credentialTag===tag;
  const ready=()=>configured&&external&&!storageError&&matches();
@@ -146,7 +182,7 @@ export function createDemo13({dataDir,clock=Date.now,env=process.env,source=()=>
  function event(text,changes={}){save({...state,...changes,journal:[...state.journal,{at:clock(),text}].slice(-300)})}
  const today=()=>state.attempts.filter(t=>t>=utcDay(clock())).length;
  function disarm(){arm=null;generation++;return view()}
- function view(){return {version:'0.14.0',mode:'DEMO_ONLY',endpoint:DEMO_BASE,configured,external,writeEnabled,ready:ready(),storageError,keyMismatch:!matches(),busy,arm:arm&&arm.expiresAt>clock()?arm:null,lastTest,lastTestError,lastCheck,lastDiagnostic,recovery,notice,dailyAttempts:today(),maxDailyAttempts:3,active:state.active,journal:state.journal.slice(-30).reverse(),execution:false,liveExecution:false}}
+ function view(){return {version:'0.18.0',mode:'DEMO_ONLY',endpoint:DEMO_BASE,configured,external,writeEnabled,ready:ready(),storageError,keyMismatch:!matches(),busy,arm:arm&&arm.expiresAt>clock()?arm:null,lastTest,lastTestError,lastCheck,lastDiagnostic,recovery,notice,dailyAttempts:today(),maxDailyAttempts:3,active:state.active,journal:state.journal.slice(-30).reverse(),execution:false,liveExecution:false}}
  async function exclusive(fn){assert(!busy,'Një kontroll Demo është duke punuar');assert(ready(),'Konfigurimi Demo mungon, është i bllokuar ose çelësi ka ndryshuar');busy=true;try{return await fn()}catch(e){notice=safe(e);throw Error(notice)}finally{busy=false}}
  async function exposure(){
   const [positions,orders,algos]=await Promise.all([req('GET','/fapi/v3/positionRisk'),req('GET','/fapi/v1/openOrders'),req('GET','/fapi/v1/openAlgoOrders')]);
@@ -174,6 +210,15 @@ export function createDemo13({dataDir,clock=Date.now,env=process.env,source=()=>
   await collect({symbol,notional});
   notice=lastDiagnostic.passed?'Kontrollet bazë Demo kaluan; nuk është dërguar asnjë urdhër.':'Diagnostika Demo ka kontrolle të bllokuara ose të paverifikuara.';
   return view();
+ })}
+ async function incomeHistory(input){return exclusive(async()=>{
+  const days=num(input?.days);assert([1,3,7].includes(days),'Zgjidh 1, 3 ose 7 ditë UTC');
+  assert(!state.active&&(!arm||arm.expiresAt<=clock()),'Përfundo rastin Demo dhe çaktivizo hyrjet para historikut');
+  const to=clock(),from=utcDay(to)-(days-1)*D;
+  assert(lastHistoryRequest===null||to-lastHistoryRequest>=15000,'Prit 15 sekonda para historikut tjetër');
+  lastHistoryRequest=to;
+  const income=await req('GET','/fapi/v1/income',{startTime:from,endTime:to,limit:1000});
+  return {...summarizeDemoIncome(income,from,to),daysRequested:days,checkedAt:clock()};
  })}
  async function plan(input){
   const {data,errors}=await collect(input);
@@ -319,5 +364,5 @@ export function createDemo13({dataDir,clock=Date.now,env=process.env,source=()=>
   const c=s.signals?.find(x=>x.symbol===arm.symbol&&['LONG','SHORT'].includes(x.signal)&&Number.isFinite(x.time)&&x.time>=arm.startedAt&&now-x.time<=60000&&x.time<=now&&Math.sign(x.score)===(x.signal==='LONG'?1:-1)&&Math.abs(x.score)>=70&&pos(x.levels?.entry)&&pos(x.levels?.sl)&&pos(x.levels?.tp2)&&Number.isFinite(x.frames?.['5m']?.t)&&!state.seen.includes(x.symbol+':'+x.frames['5m'].t));
   if(c)await submit({symbol:c.symbol,side:c.signal,stopLoss:c.levels.sl,takeProfit:c.levels.tp2,reference:c.levels.entry},'AUTO',c.symbol+':'+c.frames['5m'].t).catch(()=>{});
  }
- return {view,inspect,diagnose,testOrder,armMode,disarm,manual:input=>submit(input,'MANUAL'),reconcile,tick,report:()=>({...view(),journal:state.journal})};
+ return {view,inspect,diagnose,incomeHistory,testOrder,armMode,disarm,manual:input=>submit(input,'MANUAL'),reconcile,tick,report:()=>({...view(),journal:state.journal})};
 }

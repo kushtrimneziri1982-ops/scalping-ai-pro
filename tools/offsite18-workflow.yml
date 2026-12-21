@@ -1,0 +1,57 @@
+name: Scalping V18 offsite monitor and encrypted backup
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+    - cron: '13 3 * * *'
+  workflow_dispatch:
+    inputs:
+      backup:
+        description: Create encrypted backup now?
+        type: boolean
+        default: false
+permissions: {}
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Independent collector check
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          set -euo pipefail
+          [[ "$APP_URL" =~ ^https://[A-Za-z0-9.-]+$ ]] || { echo "Configure APP_URL as HTTPS origin"; exit 1; }
+          curl --fail --silent --show-error --max-time 20 "$APP_URL/health/collector" | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r.get("ok") is True and r.get("status")=="FRESH" and r.get("execution") is False'
+  backup:
+    if: github.event.schedule == '13 3 * * *' || (github.event_name == 'workflow_dispatch' && inputs.backup)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Fetch encrypted export (no decryption key on runner)
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          BACKUP_TOKEN: ${{ secrets.OPS18_BACKUP_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$APP_URL" =~ ^https://[A-Za-z0-9.-]+$ ]] || exit 1
+          [[ "$BACKUP_TOKEN" =~ ^[0-9a-fA-F]{64}$ ]] || exit 1
+          curl --fail --silent --show-error --max-time 210 --max-filesize 272630000 -D headers.txt -H "Authorization: Bearer $BACKUP_TOKEN" "$APP_URL/api/backup18/offsite" -o backup.sc18
+          python3 - <<'PY'
+          import hashlib, pathlib, re
+          expected=re.findall(r'^x-backup-sha256:\s*([0-9a-f]{64})\s*$',pathlib.Path('headers.txt').read_text(),re.I|re.M)
+          with open('backup.sc18','rb') as f:
+              assert f.read(8)==b'SCALP18\n'
+              f.seek(0)
+              digest=hashlib.file_digest(f,'sha256').hexdigest()
+          assert len(expected)==1 and digest==expected[0].lower()
+          print('Encrypted transfer hash verified; decrypt and verify on a trusted computer.')
+          PY
+          rm -f headers.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: encrypted-scalping-backup-${{ github.run_id }}
+          path: backup.sc18
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0

@@ -1,4 +1,4 @@
-# Scalping AI PRO — versioni 0.11.0
+# Scalping AI PRO — versioni 0.16.0
 Projekt i veçantë Node.js (22+), i destinuar për GitHub + Railway. Nuk modifikon Crypto Signal AI. Nuk ka varësi npm me pagesë.
 
 ## Çfarë funksionon
@@ -475,3 +475,350 @@ Nuk ka endpoint të ekzekutimit me para reale.
   momentin e planifikuar për përditësim.
 - Testuar lokalisht me përgjigje të simuluara të Binance, jo me
   çelësat ose llogarinë e përdoruesit. Nuk është bërë deploy.
+
+## V0.15.0 — historiku Demo dhe kontrolli LIVE
+
+V15 ruan funksionet e V14 dhe arkivat ekzistuese. Nuk ndryshon
+DATA_DIR, nuk ndal mbledhjen dhe nuk migron asnjë skedar të dhënash.
+Asnjë endpoint i ri për dërgim urdhrash; ekzekutimi real mbetet OFF.
+
+- **Binance Demo V15 → Historiku i llogarisë Demo**: zgjidh sot,
+  3 ose 7 ditë kalendarike UTC (përfshirë ditën aktuale, e pjesshme).
+  Kërkohet vetëm një GET në të njëjtin host DEMO të fiksuar,
+  /fapi/v1/income, me startTime/endTime dhe limit 1000. Kontrolli
+  është manual, me pauzë të paktën 15 sekonda ndërmjet kërkesave
+  dhe nuk nis kur një rast i gjurmuar ose armatosje janë aktive.
+  Nuk kërkon aktivizimin DEMO_TRADING_ENABLED. Vetëm pronari me
+  sesion dhe CSRF mund ta kërkojë.
+- Raporti ndan PNL të realizuar, komisione dhe funding në USDT
+  nga flukset e tjera (p.sh. transfertat). Ka ndarje sipas ditës
+  UTC, çiftit dhe llojit të fluksit/asetit. Asetet e tjera nuk
+  konvertohen. Nuk është PNL totale e llogarisë nëse ka asete të
+  tjera. Regjistrimet përfshijnë gjithë llogarinë Demo, jo vetëm
+  veprimet e këtij moduli; numri i rreshtave nuk është numër
+  tregtimesh. Asnjë ndryshim i formulës/kufijve të riskut V14.
+- Nëse përgjigjja arrin 1000 regjistrime ose përmban format të
+  pavlefshëm apo dublike të identifikuara, totalet nuk llogariten.
+  Zgjidh periudhë më të shkurtër; mungesa e gabimeve në format
+  nuk garanton plotësinë e historisë së bursës. Raporti ka
+  regjistrimet e vlefshme pa identifikues transaksionesh/trade
+  dhe pa çelësa. UI shfaq 50 të fundit; JSON përfshin deri në
+  1000. Nuk ruhet raporti në server dhe nuk publikohet.
+- **Cilësia e të dhënave**: kontroll shtesë për moshën e ciklit,
+  burimeve BTC/ETH dhe matjeve në arkivin e 24 orëve të fundit.
+  FRESH tregon matje të freskëta në çastin e kontrollit, jo provë
+  e mbledhjes pa ndërprerje. LATE mbi 150 s; CHECK/UNKNOWN kur
+  burimi nuk verifikohet; ERROR/OFF sipas gjendjes. Raporti
+  përfshin dublike, boshllëqe, rreshta të pjesshëm, numrin e
+  matjeve dhe madhësitë e arkivave të lexuara. Nuk ka kërkesa
+  Binance nga ky kontroll. Ruaje JSON para/pas deploy për
+  krahasim; ai nuk zëvendëson eksportet e arkivave origjinale.
+- **/health** shton uiVersion, uiVersions dhe releaseMatch
+  (kontroll i shenjave të versionit të HTML, demo13.js,
+  portfolio12.js dhe package.json në nisje). Një mospërputhje
+  regjistrohet në log, por nuk ndal serverin. Nuk është test i
+  plotë i ndërfaqes. Kontrollo edhe menunë Binance Demo V15 dhe
+  footer v0.15.0, plus matjet LIVE dhe V11/V12 pas deploy.
+- Asnjë variabël e re; mos i vendos çelësat ose të dhënat private
+  në GitHub. Mbaje Demo OFF gjatë këtij kontrolli. Deploy i një
+  instance të vetme me volume mund të sjellë pauzë. Për të
+  shmangur ndërprerjen e tanishme, mos e aktivizo versionin derisa
+  të kesh vendosur kohën e përditësimit dhe eksportuar arkivat.
+- Teste lokale me API të simuluar; nuk është verifikuar historiku
+  i ri kundrejt llogarisë së përdoruesit ose serverit prod.
+
+Referencë: Binance Futures REST, Get Income History (USER_DATA):
+https://developers.binance.com/docs/derivatives/usds-margined-futures/account/rest-api/Get-Income-History
+
+
+## V0.16.0 — laboratori i konfigurueshëm i strategjive
+
+Ky version përfshin V15 dhe shton menunë OWNER **Strategjitë V16**.
+Qëllimi është të testohen hipoteza të reja pa ndryshuar kodin ose bërë
+deploy sa herë ndryshojnë parametrat. Asnjë ndryshim në sinjalet e
+skanerit, mbledhjen LIVE, V11/V12, llogaritë, PWA apo kufijtë Demo.
+
+- Ruaj deri 12 variante individuale, me emër dhe konfigurim të
+  pandryshueshëm. Për rishikim, kopjo parametrat dhe krijo një variant
+  të ri. Hiq një variant vetëm nga lista; raportet dhe eksperimentet
+  mbajnë kopjen e konfigurimit origjinal. Zgjidh 1–6 variante njëherësh.
+- Parametrat: BTC/ETH, LONG/SHORT, score në drejtim të sinjalit,
+  regjimi, ADX, ATR 5m si përqindje, distanca në drejtim nga EMA9 (ATR),
+  konfirmimet e arkivuara CVD dhe order book/spread, hyrje e menjëhershme
+  ose pullback, SL/TP origjinal ose ATR nga referenca e sinjalit, dalje
+  e pjesshme, mbrojtje dinamike dhe filtër kosto/RR i V11.
+  Nuk është gjuhë programimi arbitrare ose AI vetë-optimizuese.
+- **Replay V16**: 24 orë, 3/7/14 ditë, deri 30/60/120 sinjale
+  të maturuara të arkivit BTC/ETH. E njëjta mostër dhe të njëjtat
+  qirinj/funding për çdo variant dhe kontrollin v0.7. Ndarje kronologjike
+  70/30, pa optimizim automatik. Parametrat mund të filtrojnë raste të
+  ndryshme; PNL krahasohet me numrin e mbylljeve dhe rasteve të filtruara.
+  Kosto fikse, nominal 100 USDT x1, komision 0.05% për anë,
+  slippage 0.05/0.10/0.20%; 60 minuta nga hyrja e planifikuar.
+  Ky nuk është portofol: rastet mund të mbivendosen. Nuk simulohet
+  mbushja reale ose libri historik; konfirmimet e arkivuara kërkojnë
+  timestamp të vlefshëm para sinjalit.
+- **Studimi prospektiv**: nis manualisht me një grup të fiksuar.
+  Regjistrohen sinjale të reja të arkivit BTC/ETH çdo 10 s; vetëm ato
+  të regjistruara përpara minutës së hyrjes llogariten në rezultat.
+  Sinjalet e regjistruara vonë mbahen veçmas. Vlerësimi përdor qirinj
+  historikë pasi kanë kaluar 62 minuta nga hyrja e planifikuar.
+  Jo tregtim paper me kuota ekzekutimi të çastit, jo Binance Demo.
+  Pas 14 ditësh ose 120 regjistrimeve ndalen regjistrimet e reja,
+  edhe kur disa janë të vonuara. Ndalo manualisht kur dëshiron;
+  rastet në pritje përpunohen deri në përfundim. Regjistrimi
+  vazhdon edhe kur tab-i mbyllet; restart-i rikthen studimin dhe
+  rastet e regjistruara. Nuk shpik raste të humbura gjatë restart-it.
+  Nëse mungon historiku, maksimumi 3 tentativa, pastaj DATA_GAP.
+- Renditja sipas PNL bazë dhe vendimi: DATA_GAP, INSUFFICIENT,
+  REJECTED ose CANDIDATE. Për kandidat duhen të paktën 50 mbyllje
+  bazë dhe stres, 20 në segmentin fundor secili, PNL pozitive dhe
+  PF > 1 (ose fitime pa humbje) në të gjitha dhe në fundin,
+  pa boshllëqe të verifikimit. Këto janë pragje kërkimore, jo
+  probabilitet i suksesit. Nuk bëhet përzgjedhje apo aktivizim real.
+  30% fundore nuk është e pavarur nëse datat janë testuar më herët.
+- **Binance Demo**: kontroll i veçantë vetëm lexim për llogari/çift,
+  leverage, spread, filtra, kufirin ditor. Hap modulin ekzistues
+  Binance Demo V16 për testin manual pa pozicion të V14/V15.
+  Strategjitë e V16 nuk dërgohen automatikisht në Demo. Kufiri
+  fillestar ditor Demo nuk ndryshon dhe nuk anashkalohet.
+- Ruajtje e veçantë atomike në DATA_DIR/strategy16.json, maksimumi
+  8 raporte të përfunduara plus studimi aktual. Shkarko JSON para
+  zëvendësimit të raporteve të vjetra. Një Replay në proces nuk
+  rikthehet pas restart-it; raportet e përfunduara ruhen.
+  Arkivi origjinal nuk shkruhet nga V16. V16 nis OFF pa studim.
+  Vetëm një punë historike (backtest/Replay/V11/V16) në të njëjtën
+  kohë; vlerësimi V16 është i kufizuar në një rast/minutë ndërsa
+  regjistrimi vazhdon. Ndarja e punëve ul ngarkesën, por nuk
+  garanton mungesën e vonesave, sidomos nën limitet e Binance.
+  Asnjë ndryshim në research.json, arkivat ndjson, lab11.json,
+  portfolio12.json apo demo13.json kur aktivizohet V16.
+- Nuk ka variabla ose varësi të reja; /health kontrollon edhe
+  strategy16.js. Mos e ndrysho DATA_DIR dhe mos fshi volume /data.
+  Asnjë deploy nuk është bërë. Me një instancë Railway, deploy
+  mund të krijojë boshllëk kohor edhe kur volume ruan të dhënat.
+- Testet lokale përdorin përgjigje të simuluara të Binance dhe
+  folderë të përkohshëm, jo llogarinë apo serverin prod.
+
+## V0.17.0 — paketa e bashkuar për kërkim dhe validim
+
+Përmban të gjitha funksionet e V15/V16. Nuk kërkon deploy të
+versioneve ndërmjetëse. Nuk shton transport për para reale; moduli
+ekzistues Binance Demo mbetet i veçuar dhe me kufijtë e tij.
+
+- Strategjitë V17: tre modele fillestare eksperimentale
+  (Trend · kosto, Pullback · mbrojtje, Range · ATR).
+  Mund të kopjosh dhe të ruash variante me parametra të ndryshëm
+  pa ndryshuar kodin apo bërë deploy. Filtrat e rinj: volatiliteti,
+  intervalet UTC prej 8 orësh, funding dhe rritja e OI. Funding/OI
+  kërkojnë kontekst të vlefshëm para sinjalit. Modelet janë hipoteza,
+  jo rekomandime. Studimet prospektive 7/14/30 ditë, kufiri 120/240
+  regjistrime (përfshirë ato të vonuara), deri 6 variante plus kontroll.
+  Mbyllja e studimit nuk ndal mbledhjen origjinale.
+- Replay i zgjeruar: LIVE 1/3/7/14 ditë, ose LIVE + kopje rezervë
+  edhe 30/60 ditë, maksimumi 120 raste. Data fundore UTC opsionale,
+  maksimumi 90 ditë prapa; nuk përfshihet dita e zgjedhur.
+  Kopjet e sinjaleve bashkohen me arkivin ekzistues; ID identike
+  bashkohen kur fushat e pandryshueshme përputhen, konfliktet dhe
+  formatet e pavlefshme përjashtohen. Shfaqen ditët me snapshot,
+  skedarët e pavlefshëm dhe konfliktet; mbulimi nuk është i garantuar.
+  Periudha më e gjatë nuk krijon historik të paarkivuar. Raporti është
+  retrospektiv edhe nëse segmenti fundor rezulton pozitiv.
+- Validimi & arkivi V17: analizë vetëm lexim e raporteve të
+  laboratorit. Kriteret e kandidatit janë eksperimentale dhe më të
+  rrepta se filtri V16: studim prospektiv i përfunduar; minimum 90%
+  e regjistrimeve para hyrjes, zero rezultate të paverifikuara,
+  të paktën 50 mbyllje në bazë dhe stres, 20 pas ndarjes 70/30
+  plus embargo 60 min, 10 ditë me tregtime, tri blloqe kronologjike
+  pozitive (>=5 tregtime secili), PNL > 0 dhe PF > 1 pas kostove
+  (ose fitime pa humbje), PNL mbi kontrollin në të njëjtën mostër
+  (filtrimi = zero, jo fitore), asnjë ditë mbi 50% të shumës së
+  ditëve neto pozitive, dhe për BOTH të paktën 10 mbyllje e PNL
+  pozitive për secilin BTC/ETH. Edhe portofoli virtual duhet të
+  ketë të paktën 20 mbyllje, PNL pozitive, asnjë bllokim apo
+  rezultat në pritje. Analiza përfshin ndarjet sipas çiftit,
+  drejtimit, ditës dhe tre blloqeve. Pragjet nuk japin probabilitet
+  fitimi apo rëndësi statistikore. Raportet e vjetra pa timestamp
+  të marrjes së rezultatit nuk kalojnë validimin prospektiv.
+  Asnjë kandidat nuk aktivizon tregtim.
+- Portofoli virtual konservativ i V17: kapital i veçantë 1000
+  USDT për çdo variant dhe skenar, nominal 100 USDT, x1. Vetëm
+  një vend i përbashkët BTC/ETH në çdo skenar; edhe një sinjal që
+  më vonë filtrohet rezervon vendin deri në shlyerjen e modeluar.
+  Replay rezervon 60 min; prospektivi pret edhe momentin e
+  regjistrimit të rezultatit. Nuk përdor kohën e daljes së njohur
+  më vonë për të liruar vendin më herët. PNL dhe drawdown bazohen
+  në shlyerje, jo në ekstremet intraminutë. Kufiri ditor i modeluar
+  2% kontrollohet pas shlyerjes; mund të tejkalohet. Nuk simulon
+  risk për pozicion, order book të ekzekutimit, margin ose
+  likuidime. Rezultatet nuk janë PNL real.
+- Kopjet rezervë: OFF kur instalohet për herë të parë. Aktivizo
+  te Validimi & arkivi V17 kur të verifikosh hapësirën. Kopjon
+  vetëm ditë UTC të përfunduara dhe snapshot-et e sinjaleve më
+  të vjetra se dy ditë, më të vjetrat fillimisht. Të dhënat
+  origjinale dhe afati i tyre 14-ditor mbeten të pandryshuara.
+  Folderi DATA_DIR/archive17, maksimumi 16/32/64 MiB (64 parazgjedhje),
+  6 MiB për skedar, minimum 128 MiB hapësirë e lirë pas kopjimit,
+  një skedar/minutë. Nëse arrihet kufiri, ndalon pa fshirje
+  automatike; shkarko skedarët në pajisje. Kopjet në të njëjtin
+  volume nuk mbrojnë nga humbja e volume-it. Snapshot-et nuk
+  garantojnë që asnjë sinjal nuk mungon. Ditët e fshira më herët
+  nuk mund të rikuperohen. Kontrolli dhe kopjimi janë të ndarë
+  nga mbledhësi. Nuk garantohen vonesa zero ose hapësirë pa limit.
+- Nuk shtohen variabla mjedisi apo varësi të reja. Ngarko vetëm
+  kodin. /health kthen 0.17.0, releaseMatch=true kur gjashtë
+  shënuesit e versionit përputhen, execution=false. Testet
+  lokale përdorin të dhëna të simuluara dhe folderë të përkohshëm.
+  Deploy i një instance Railway mund të ketë pauzë të shkurtër;
+  ruajtja në volume nuk është garanci për mbledhje pa boshllëqe.
+
+## V0.18.0 FINAL RESEARCH — stabiliteti dhe operacionet
+
+Ky është versioni kumulativ për fazën eksperimentale. Të gjitha
+modulet V7–V17 mbeten në paketë; jo një strategji me sukses të
+garantuar, jo produkt i certifikuar për tregtim real. Asnjë urdhër
+real nuk është aktivizuar. Deri tani është testuar vetëm lokalisht,
+me të dhëna të simuluara. Tregtimi Demo mbetet modul i veçantë.
+
+### Qendra V18
+
+- Çdo minutë kontrollon ciklin LIVE, freskinë e matjeve BTC dhe
+  ETH, kohën e modifikimit të arkivit dhe gabimet e ruajtjes.
+  FRESH kërkon burime AVAILABLE dhe mosha <=180 sekonda.
+  Koha e modifikimit është tregues i përafërt, jo kontroll i plotësisë
+  së të dhënave. Shih edhe Cilësinë e të dhënave.
+- CPU raportohet si % e një bërthame gjatë intervalit; RSS/heap
+  janë të Node. Kufiri i RAM raportohet vetëm kur Node e di;
+  statfs jep hapësirën e raportuar nga filesystem-i, jo domosdo
+  kuotën kontraktuale Railway. Paralajmërime: 85% i një core,
+  80% e limitit të njohur të RAM, 90% disk ose <128 MiB i lirë.
+- /health mbetet kontroll i procesit dhe shënuesve të versionit.
+  /health/collector jep HTTP 200 vetëm kur kontrolli i fundit
+  është FRESH, i freskët dhe pa bllokim kritik; ndryshe 503.
+  Nuk kthen balancë, kredenciale, strategji apo të dhëna abonentësh.
+- Alarmet janë OFF fillimisht. Aktivizo nga Qendra V18 pas
+  regjistrimit të njoftimeve në telefon. Probleme të përsëritura
+  në dy kontrolle radhazi dhe rikthimi te FRESH njoftohen vetëm
+  në pajisjet e pronarit. OFF manual/disabled nuk është push alarm;
+  monitori i jashtëm ende e shënon si jo FRESH. Mesazhet e
+  dërguara/rezervuara nuk janë garanci që u shfaqën në telefon.
+  Nëse aplikacioni fiket ose ruajtja nuk funksionon, push nga
+  i njëjti server mund të mos arrijë.
+- Raporti ditor: krijohet pas 02:00 UTC për ditën paraardhëse,
+  ruhet deri 30 raporte. Numëron sinjalet sipas minutës së hyrjes
+  të regjistruara deri në krijim, neto virtuale, përqindje
+  fitoresh, profit factor, mungesa dhe pritje. Përfshin BTC/ETH
+  dhe rreshtat bazë/stres të studimit V17 aktual nëse ka.
+  Nuk plotëson historikun e humbur, nuk e përditëson më vonë
+  raportin e ngrirë, nuk provon performancë. Eksporto JSON.
+- Data e operacioneve ruhet veçmas në /data/ops18.json. Nuk
+  ndryshon as motorin e mbledhjes e as retention-in origjinal.
+  Konfigurimi/rikuperimi është i kufizuar në OWNER.
+
+### Backup i enkriptuar .sc18
+
+Shtesë e arkivit 14-ditor dhe kopjeve V17. Ky eksport nuk
+zëvendëson kopjet jashtë serverit. Përmban skedarët ekzistues
+të qëndrueshëm të aplikacionit të njohur: state.json, research.json,
+lab11.json, portfolio12.json, strategy16.json, demo13.json,
+push.json, ops18.json, arkivat ditore NDJSON dhe archive17/.
+Përfshihen data private (p.sh. hash-e abonentësh dhe çelësat VAPID),
+prandaj ruhet vetëm i enkriptuar, jo në GitHub publik.
+
+1. Gjenero dy sekrete të ndryshme rastësore 64-hex në pajisje
+   të besuar me Node 22+: `node tools/ops18.mjs keys`.
+   Ruaj OPS18_BACKUP_KEY edhe offline, jashtë Railway e GitHub.
+   Mos e dërgo asnjërin sekret në chat apo commit.
+2. OPS18_BACKUP_KEY vendoset në Railway Variables. Opsionale:
+   OPS18_BACKUP_TOKEN për transfer vetëm të backup-it, çelës
+   krejt tjetër. Pa token, vetëm OWNER i kyçur mund të eksportojë
+   me CSRF. Pa KEY, backup është OFF. Nuk duhen kredenciale Binance.
+3. Te Qendra V18 kliko Shkarko backup të enkriptuar. Ruaj .sc18
+   në telefon/kompjuter. UI verifikon SHA256 të transferit; kjo
+   nuk është provë e dekriptimit. Emri i skedarit nuk përmban sekrete.
+4. Verifiko në kompjuter të besuar, me OPS18_BACKUP_KEY si
+   variabël mjedisi (jo argument në CLI):
+   `node tools/ops18.mjs verify backup.sc18`.
+   Kjo provon tag-un AES-256-GCM, strukturën, madhësinë dhe SHA256
+   të çdo skedari. Për provë rikuperimi, në një folder të RI
+   jashtë volume-it:
+   `node tools/ops18.mjs restore backup.sc18 restore-v18`.
+   Nuk mbishkruan një folder ekzistues; mos përdor /data.
+   Fillo një instancë lokale të izoluar vetëm me
+   DISABLE_EXTERNAL_DATA=true, DEMO_TRADING_ENABLED=false,
+   DATA_DIR të kopjes dhe kredenciale të testit. Mos përdor
+   çelësa realë. Kontrollo /health dhe arkivat. Rikthimi në Railway
+   duhet planifikuar veçmas; nuk bëhet automatikisht.
+5. Eksporti përfshin vetëm skedarët aktualë të lejuar (maksimumi
+   200 skedarë, 32 MiB/skedar, 192 MiB total i papërpunuar).
+   Lexon kopje të qëndrueshme individuale dhe prefikse NDJSON
+   të plota, por nuk ngrin mbledhjen; skedarët mund të jenë
+   kopjuar në momente të ndryshme. Nuk është snapshot transaksional.
+   Nëse një burim është i korruptuar, mungon ose tejkalon
+   kufirin, eksporti mund të dështojë. Provo më vonë, mos fshi data.
+   Maksimumi një eksport çdo 5 min; përgatit skedar të përkohshëm
+   të enkriptuar jashtë volume-it dhe e pastron pas transferit
+   normal. Restart i papritur mund të lërë skedar të përkohshëm.
+   Ngarkesa e leximit, kompresimit dhe kopjimit mund të sjellë
+   vonesë, megjithëse mbledhja nuk urdhërohet të ndalet.
+6. Nuk përfshin Railway Variables (.env), çelësat e Binance,
+   sekretet e sesionit nga env, skedarë të tjerë arbitrarë,
+   sesionet në memorie, rezultatet vetëm në RAM ose data tashmë
+   të fshira. Ruaj veçmas konfigurimet e nevojshme dhe çelësin.
+   Nëse çelësi i enkriptimit humbet, backup-i nuk rikthehet.
+
+### Monitor dhe backup jashtë Railway (opsional, duhet aktivizuar)
+
+`tools/offsite18-workflow.yml` është model, jo automatizim
+aktiv. Për ta konfiguruar, krijo repo të VEÇANTË PRIVATE në GitHub,
+ngarko përmbajtjen e këtij modeli si
+`.github/workflows/offsite18.yml` në degën default, jo në repo
+publike të aplikacionit. Te Settings -> Secrets and variables ->
+Actions, vendos variablën APP_URL (origjinë e saktë HTTPS, p.sh.
+https://example.up.railway.app pa / në fund) dhe secret
+OPS18_BACKUP_TOKEN (i njëjti token si Railway, jo KEY).
+Mos vendos OPS18_BACKUP_KEY në GitHub. Aktivizo Actions dhe
+njoftimet e dështimit (email/web). Nis një run manual së pari:
+monitorimi kontrollon /health/collector; me backup=true merr
+eksportin. Verifiko manualisht një kopje me KEY offline.
+
+Modeli kontrollon çdo 15 min në minutat 7/22/37/52, plus punë
+backup në 03:13 UTC. Kopja e enkriptuar ruhet si artifact 30 ditë
+(maksimumi i projektit mund të jetë më i vogël). Transferi
+verifikon checksum-in, jo dekriptimin. Kuota dhe faturimi Actions
+duhen kontrolluar para aktivizimit; shkarko kopjet periodikisht
+në një vend tjetër të sigurt. GitHub schedules mund të vonohen
+ose të mos ekzekutohen; njoftimi nuk është garanci në kohë reale.
+Monitori i jashtëm do të dështojë edhe për OFF të qëllimshëm
+ose STARTING; kjo është e pritshme në mirëmbajtje.
+
+Dokumentacioni i përdorur për workflow dhe njoftime:
+- https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+- https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs
+- https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts
+
+### Rikuperimi dhe kontrolli teknik
+
+- Nëse state.json nuk lexohet ose mungon kur ka të dhëna
+  ekzistuese, V18 nuk e zëvendëson: hap vetëm mirëmbajtjen
+  OWNER. Bllokon ndryshimet e llogarisë dhe armatosjen Demo,
+  ndal push-in normal dhe e shënon gabimin te Qendra V18.
+  Mbledhësi ekzistues është i pavarur; nuk është garanci se
+  vazhdon nëse vetë volume-i është i paarritshëm ose i mbushur.
+  Kontrollo çdo pozicion Demo drejtpërdrejt në Binance Demo.
+- Qasja e pronarit, CSRF dhe cookie-t ekzistuese ruhen;
+  krahasimi i nënshkrimit me kohë konstante, kufijtë e HTTP,
+  HSTS për konfigurimin e sigurt, token backup me fushë vetëm
+  eksporti dhe kontrolli allowlist i skedarëve. Nuk është
+  audit i pavarur sigurie ose test penetrimi. Mbaj secrets vetëm
+  në Variables, rishiko lejet API, HTTPS dhe repo private.
+- .github/workflows/ci.yml provon npm ci, npm test dhe npm audit
+  në Node 22 në pull request dhe push në main; nuk bën deploy,
+  nuk përdor çelësa apo të dhëna reale. Prit rezultatin e gjelbër
+  para merge. Aktivizo kontrollin e detyrueshëm për main nëse
+  GitHub e lejon. Testet lokale V18 nuk janë ekzekutim i CI cloud.
+  CI audit i varësive kërkon lidhjen me regjistrin npm.
+- Mos bëj deploy të V15/V16/V17 përpara V18. Ndryshimi i
+  versionit në një instancë Railway nuk garanton ndërprerje zero.
+  Nëse nuk lejohet asnjë pauzë e mbledhjes, mos bëj merge tani.
+  Backup-et dhe konfigurimet V18 duan aktivizim pas deploy-it.

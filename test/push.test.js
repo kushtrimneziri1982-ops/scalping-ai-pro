@@ -98,3 +98,9 @@ test('removal during a dispatch prevents later queued messages from going to rem
  const s=c.push.subscribe(owner,null,{subscription:subscription(),signals:true,news:false});
  c.push.remove(s.id,owner.email);c.advance(1);c.signals([signal('a',c.now())]);await c.push.tick();assert.equal(c.delivered.length,0);
 });
+test('V18 operational alerts are reserved for subscribed OWNER devices',async t=>{
+ const c=ctx(t,{getEvents:(u,now)=>[{key:'ops:test',kind:'ops',at:now,due:now,label:'Server check'}]});
+ c.push.subscribe(owner,null,{subscription:subscription('ops-owner'),signals:true,news:false});
+ c.push.subscribe(basic,null,{subscription:subscription('ops-basic'),signals:true,news:false});
+ await c.push.tick();assert.equal(c.delivered.length,1);assert.equal(c.delivered[0].body.kind,'ops');assert.match(c.delivered[0].s.endpoint,/ops-owner/);
+});

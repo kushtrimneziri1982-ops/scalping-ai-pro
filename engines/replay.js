@@ -21,12 +21,12 @@ export const VARIANTS=Object.freeze([
 ]);
 export const COSTS=Object.freeze([{id:'low',name:'Slippage i ulët',slip:.0005},{id:'base',name:'Bazë',slip:.001},{id:'stress',name:'Stres',slip:.002}]);
 const sideOf=o=>o.side==='LONG'?1:-1;
-export function validateReplay(x={}){
+export function validateReplay(x={},extended=false){
  const days=Number(x.days??7),maxCases=Number(x.maxCases??60);
- if(![1,3,7,14].includes(days)||![30,60,120].includes(maxCases))throw Error('Zgjidh periudhën dhe maksimumin e rasteve.');
+ if(!(extended?[1,3,7,14,30,60]:[1,3,7,14]).includes(days)||![30,60,120].includes(maxCases))throw Error('Zgjidh periudhën dhe maksimumin e rasteve.');
  return {days,maxCases};
 }
-function valid(o){
+export function valid(o){
  return o&&typeof o.id==='string'&&o.id.length<=120&&SYMBOLS.includes(o.symbol)&&['LONG','SHORT'].includes(o.side)&&finite(o.observedAt)&&finite(o.signalTime)&&o.signalTime<=o.observedAt&&o.observedAt-o.signalTime<=120000&&finite(o.entryAt)&&o.entryAt===(Math.floor(o.observedAt/M)+1)*M&&[o.entryReference,o.sl,o.tp].every(positive)&&sideOf(o)*(o.entryReference-o.sl)>0&&sideOf(o)*(o.tp-o.entryReference)>0;
 }
 export function cohort(rows,opts,now){
@@ -38,7 +38,7 @@ export function cohort(rows,opts,now){
   if(o.entryAt+HORIZON*M>Math.floor(now/M)*M){immature++;continue}
   accepted.push(o);
  }
- const selected=accepted.slice(-opts.maxCases),boundary=selected.length>1?selected[Math.floor(selected.length*.7)].entryAt:null;
+ const selected=accepted.slice(-opts.maxCases),boundary=selected.length>1?selected[Math.floor(selected.length*7/10)].entryAt:null;
  return {selected,candidates:all.length,invalid,immature,truncated:accepted.length-selected.length,boundary};
 }
 export function candleWindow(o){
@@ -159,7 +159,7 @@ export function simulate(o,rows,f,variant,slip,funding){
  }
  return {status:'DATA_GAP',reason:'UNFINISHED'};
 }
-function metric(rows){
+export function metric(rows){
  const done=rows.filter(x=>x.status==='CLOSED'&&finite(x.net)),wins=done.filter(x=>x.net>0),losses=done.filter(x=>x.net<0),loss=-sum(losses.map(x=>x.net));
  const amounts=done.map(x=>x.net),exitCounts={},blocks={};
  for(const x of rows){if(x.status==='CLOSED')exitCounts[x.reason]=(exitCounts[x.reason]||0)+1;else blocks[x.reason]=(blocks[x.reason]||0)+1}
@@ -196,8 +196,8 @@ export async function comparePrepared(prepared,boundary,cancelled=()=>false){
  const audit={matched:matched.length,mismatched:mismatched.length,maxDifference:matched.length?Math.max(...matched.map(r=>Math.abs(r.net-map.get(r.id).net))):null,sampleInsufficient:baseline.overall.closed<50||baseline.late.closed<20};
  return {results,audit};
 }
-export async function runReplay(rows,input,{fetcher=get,clock=Date.now,progress=()=>{},cancelled=()=>false,delay=()=>sleep(450)}={}){
- const opts=validateReplay(input),now=clock(),selection=cohort(rows,opts,now),{selected,boundary}=selection;
+export async function prepareReplay(rows,input,{fetcher=get,clock=Date.now,progress=()=>{},cancelled=()=>false,delay=()=>sleep(450),extended=false}={}){
+ const opts=validateReplay(input,extended),now=clock(),selection=cohort(rows,opts,now),{selected,boundary}=selection;
  const check=()=>{if(cancelled())throw Error('Testi u anulua')};
  const funding=new Map(),prepared=[];
  // Single bounded funding-history request per symbol. Limit 1000; refuse potentially truncated result.
@@ -223,6 +223,10 @@ export async function runReplay(rows,input,{fetcher=get,clock=Date.now,progress=
   await delay();
  }
  check();progress({completed:selected.length,total:selected.length});
- const result=await comparePrepared(prepared,boundary,cancelled);
+ return {opts,now,selection,prepared};
+}
+export async function runReplay(rows,input,options={}){
+ const {opts,now,selection,prepared}=await prepareReplay(rows,input,options),{selected,boundary}=selection;
+ const result=await comparePrepared(prepared,boundary,options.cancelled);
  return {version:'0.11.0',model:MODEL,options:opts,createdAt:now,firstAt:selected[0]?.entryAt??null,lastAt:selected.at(-1)?.entryAt??null,boundary,candidates:selection.candidates,selected:selected.length,invalid:selection.invalid,immature:selection.immature,truncated:selection.truncated,prepared:prepared.filter(x=>x.features).length,...result,features:prepared.map(x=>({id:x.o.id,symbol:x.o.symbol,side:x.o.side,at:x.o.entryAt,...x.features})),execution:false};
 }
