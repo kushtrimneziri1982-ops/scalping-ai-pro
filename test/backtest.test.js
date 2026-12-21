@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {aggregate,validateBacktest,positionFor,closeOnBar,simulate,STRATEGIES,runBacktest,updateDynamicStop,variantDirections} from '../engines/backtest.js';
+import {aggregate,validateBacktest,positionFor,closeOnBar,simulate,STRATEGIES,runBacktest,updateDynamicStop,variantDirections,validateBatch,summarizeBatch,higherDirections,runBatch,signalsFromFrames} from '../engines/backtest.js';
 const M=60000,H=60*M;
 const rules={step:1,minQty:1,maxQty:1000000,tick:.01,minNotional:5};
 const opts=validateBacktest({capital:100,notional:10,feePct:.05,slippagePct:.1});
@@ -74,4 +74,44 @@ test('variant rejects next-minute gap and respects minimum volatility',async()=>
  assert.equal(r.count,0);assert.equal(r.blocked.gap,1);
  const frame={atr:.0001,price:1,delta:1};
  assert.deepEqual(variantDirections(frame,frame,frame,{o:1,h:1,l:1,c:1},null,opts),{pullback_v4:0,retest_v4:0,range_v4:0});
+});
+test('batch validates bounded number of distinct pairs and costs',()=>{
+ const o=validateBatch({symbols:'dogeusdt, xrpusdt',days:14});assert.equal(o.symbols,'DOGEUSDT,XRPUSDT');assert.equal(o.windows,2);
+ for(const x of [{symbols:'DOGEUSDT,DOGEUSDT'},{symbols:'DOGEUSDT,XRPUSDT,ETHUSDT'},{symbols:'../bad'},{slippagePct:0},{slippagePct:.6}])assert.throws(()=>validateBatch(x));
+});
+test('higher-timeframe signals only act at their closing boundary',()=>{
+ const q={price:104,e21:103,e50:100,technical:1,atr:1,delta:.1,rsi:56};
+ const h={price:104,e21:102,e50:99,technical:1,regime:'Trend',atr:2,delta:.1,bos:1,volumeRatio:2};
+ const c15={o:103,h:105,l:102.8,c:104},c60={o:102,h:105,l:101,c:104};
+ assert.deepEqual(higherDirections(q,h,c15,c60,5*M,opts),{pullback15_v5:0,breakout1h_v5:0});
+ assert.deepEqual(higherDirections(q,h,c15,c60,15*M,opts),{pullback15_v5:1,breakout1h_v5:0});
+ assert.deepEqual(higherDirections(q,h,c15,c60,H,opts),{pullback15_v5:1,breakout1h_v5:1});
+ assert.equal(higherDirections({...q,atr:.01},h,c15,c60,H,opts).pullback15_v5,0);
+});
+test('higher timeframe uses its own volatility and still respects next-minute gap',async()=>{
+ const strategy=STRATEGIES.find(s=>s.id==='pullback15_v5'),rr={...rules,tick:.0001};
+ const signals=new Map([[0,{atr:.0001,signalPrice:1,sides:{[strategy.id]:1},byStrategy:{[strategy.id]:{atr:.02,signalPrice:1}}}]]);
+ const r=await simulate({rows:[bar(0,1,1.1,.99,1.05)],signals,funding:[],start:0,end:M,strategy,opts,rules:rr});
+ assert.equal(r.count,1);assert.equal(r.trades[0].reason,'TP');
+});
+test('batch aggregates independent cases and rejects weak or sparse results',()=>{
+ const cases=Array.from({length:4},(_,i)=>({scenarios:['low','base','stress'].map(key=>({key,results:STRATEGIES.map((s,j)=>({id:s.id,all:{net:j===1&&i===3?-2:1,count:j===2?1:20,maxDrawdown:2},holdout:{net:.2}}))}))}));
+ const sum=summarizeBatch(cases);
+ assert.equal(sum[0].status,'KANDIDAT PËR TESTE SHTESË');assert.equal(sum[0].measures.base.net,4);
+ assert.equal(sum[1].status,'NUK KALON FILTRIN');assert.equal(sum[2].status,'MOSTËR E PAMJAFTUESHME');
+});
+test('batch downloads each pair once and tests two non-overlapping windows in all three scenarios',async()=>{
+ const info={symbols:[{symbol:'DOGEUSDT',status:'TRADING',contractType:'PERPETUAL',quoteAsset:'USDT',filters:[{filterType:'MARKET_LOT_SIZE',stepSize:'1',minQty:'1',maxQty:'10000'},{filterType:'PRICE_FILTER',tickSize:'.00001'},{filterType:'MIN_NOTIONAL',notional:'5'}]}]};
+ let klines=0,infos=0,funds=0;
+ const fetcher=async(path,p)=>{
+  if(path==='/fapi/v1/exchangeInfo'){infos++;return info}
+  if(path==='/fapi/v1/klines'){klines++;return Array.from({length:p.limit},(_,i)=>{const t=p.startTime+i*M;return [t,'1','1.002','.998','1','100',t+M-1,'100',10,'50','50',0]})}
+  if(path==='/fapi/v1/fundingRate'){funds++;const a=[];for(let t=Math.ceil(p.startTime/(8*H))*8*H;t<=p.endTime;t+=8*H)a.push({fundingTime:t,fundingRate:'0',markPrice:'1'});return a}
+  throw Error('Nonhistorical call: '+path);
+ };
+ const r=await runBatch({symbols:'DOGEUSDT',days:7},{fetcher,now:1700000000000});
+ assert.equal(infos,1);assert.equal(funds,1);assert.equal(klines,34);
+ assert.equal(r.cases.length,2);assert.equal(r.cases[0].end,r.cases[1].start);
+ assert.equal(r.summary.length,8);assert.equal(r.cases[0].scenarios.length,3);assert.equal(r.executionEnabled,false);
+ assert.ok(r.summary.every(s=>s.measures.base.count===0&&s.status==='MOSTËR E PAMJAFTUESHME'));
 });

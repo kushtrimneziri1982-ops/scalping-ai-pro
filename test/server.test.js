@@ -22,6 +22,8 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await(await request('/api/owner/backtest','GET',null,owner)).json()).status,'IDLE');
  assert.equal((await request('/api/owner/backtest','POST',{},owner)).status,403);
  assert.equal((await request('/api/owner/backtest','POST',{days:1},owner,who.csrf)).status,400);
+ assert.equal((await request('/api/owner/backtest','POST',{mode:'batch',symbols:'DOGEUSDT,DOGEUSDT'},owner,who.csrf)).status,400);
+ assert.equal((await request('/api/owner/backtest','POST',{mode:'batch',symbols:'DOGEUSDT,XRPUSDT'},owner,who.csrf)).status,503);
  assert.equal((await request('/api/owner/backtest','POST',{},owner,who.csrf)).status,503);
  assert.equal((await request('/api/owner/settings','POST',{leverage:10,notional:10,dailyLossPct:5},owner)).status,403);
  assert.equal((await request('/api/owner/settings','POST',{leverage:100,notional:10,dailyLossPct:10},owner,who.csrf)).status,400);
