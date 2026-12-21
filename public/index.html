@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><meta name="theme-color" content="#0b1018"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.13.0"></script><script defer src="/pwa.js?v=0.13.0"></script><script defer src="/insights.js?v=0.13.0"></script><script defer src="/replay.js?v=0.13.0"></script><script defer src="/lab11.js?v=0.13.0"></script><script defer src="/portfolio12.js?v=0.13.0"></script><script defer src="/demo13.js?v=0.13.0"></script></head>
+<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><meta name="theme-color" content="#0b1018"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.14.0"></script><script defer src="/pwa.js?v=0.14.0"></script><script defer src="/insights.js?v=0.14.0"></script><script defer src="/replay.js?v=0.14.0"></script><script defer src="/lab11.js?v=0.14.0"></script><script defer src="/portfolio12.js?v=0.14.0"></script><script defer src="/demo13.js?v=0.14.0"></script></head>
 <body>
 <section id="login" class="login-shell">
  <form id="login-form" class="login-card">
@@ -12,7 +12,7 @@
 </section>
 <div id="app" class="shell" hidden>
  <aside><div class="brand"><span class="logo">S</span><span>SCALPING <b>AI</b><small>PRO</small></span></div>
- <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button data-tab="notifications">Njoftimet</button><button class="owner" data-tab="charts">Grafikët &amp; analiza</button><button class="owner" data-tab="performance">Statistikat &amp; kalendari</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="replay">Replay V11</button><button class="owner" data-tab="lab11">Strategjitë LIVE V11</button><button class="owner" data-tab="portfolio12">Portofoli V12</button><button class="owner" data-tab="quality12">Cilësia e të dhënave</button><button class="owner" data-tab="demo13">Binance Demo V13</button><button class="owner" data-tab="execution">Përgatitje Binance</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
+ <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button data-tab="notifications">Njoftimet</button><button class="owner" data-tab="charts">Grafikët &amp; analiza</button><button class="owner" data-tab="performance">Statistikat &amp; kalendari</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="replay">Replay V11</button><button class="owner" data-tab="lab11">Strategjitë LIVE V11</button><button class="owner" data-tab="portfolio12">Portofoli V12</button><button class="owner" data-tab="quality12">Cilësia e të dhënave</button><button class="owner" data-tab="demo13">Binance Demo V14</button><button class="owner" data-tab="execution">Përgatitje Binance</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
  <div class="aside-bottom"><div id="identity"></div><button id="logout">Dil</button></div>
  </aside>
  <main>
@@ -22,7 +22,7 @@
  <article><span>BURIMI I TË DHËNAVE</span><strong>Binance</strong><small>Vetëm tregu Futures</small></article>
  <article><span>SINJALET E DISPONUESHME</span><strong id="signal-count">—</strong><small id="updated">Në pritje</small></article>
  <article class="owner"><span>BILANCI PRIVAT</span><strong id="balance">—</strong><small id="account-status">API e pakonfiguruar</small></article>
- <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.13.0</small></article>
+ <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.14.0</small></article>
  </div><section class="panel owner"><div class="panel-head"><h2>Market scanner</h2><span id="quote-status" class="badge warn">Duke u lidhur…</span></div><p id="price-updated" class="muted">Çmimi i fundit i kontratës Futures · cikël 2–5 sekonda</p><div class="scroll"><table><thead><tr><th>Çifti</th><th>Çmimi i fundit</th><th>24h</th><th>Volumi USDT</th></tr></thead><tbody id="market-rows"></tbody></table></div></section>
  <section class="panel"><div class="panel-head"><h2>Sinjalet e fundit</h2><button data-go="signals">Shiko të gjitha</button></div><div id="recent-signals" class="cards"></div></section>
  <section class="panel owner"><h2>Motorët e analizës</h2><div class="engines" id="engines"></div></section></section>
@@ -166,22 +166,23 @@
   <div class="form-grid"><button id="demo13-inspect">Kontrollo llogarinë Demo</button><button id="demo13-refresh">Rifresko</button></div>
   <div id="demo13-account"></div>
   </section>
-  <section class="panel"><h2>Testi i urdhrit</h2>
+  <section class="panel"><h2>Testi i urdhrit Demo</h2>
   <form id="demo13-form" class="form-grid">
    <label>Çifti<select name="symbol"><option>BTCUSDT</option><option>ETHUSDT</option></select></label>
    <label>Drejtimi<select name="side"><option>LONG</option><option>SHORT</option></select></label>
    <label>Nominali Demo (USDT)<input type="number" name="notional" value="100" min="10" max="250" step="1" required></label>
    <label>Stop Loss<input type="number" name="stopLoss" min="0.00000001" step="any" required></label>
    <label>Take Profit<input type="number" name="takeProfit" min="0.00000001" step="any" required></label>
+   <button id="demo13-diagnose" type="button">Diagnostiko çiftin (vetëm lexim)</button>
    <button class="primary" id="demo13-test" type="button">Testo në Binance Demo (pa pozicion)</button>
    <button id="demo13-arm-manual" type="button">Armatos manual Demo</button>
    <button id="demo13-arm-auto" type="button">Armatos automatik Demo</button>
    <button id="demo13-send" type="button">Dërgo urdhër manual DEMO</button>
    <button id="demo13-stop" type="button" class="danger-button">Ndalo hyrjet Demo</button>
-  </form><div id="demo13-plan"></div>
-  <p class="muted">Testi pa pozicion është i detyrueshëm para aktivizimit. Një tentativë për armatosje (15 min), maksimumi 3/ditë UTC. AUTO përdor vetëm një sinjal të ri BTC/ETH me |score| ≥70, jo variantet V11/V12. Vlerat e planit kontrollohen edhe një herë. Hyrja IOC mund të mos mbushet ose të mbushet pjesërisht. Nuk rritet nominali për minimumin e kontratës. Pas restart-it armatosja fiket.</p>
+  </form><p id="demo13-test-status" role="status" class="muted">Në pritje të testit.</p><div id="demo13-diagnostics"></div><div id="demo13-plan"></div>
+  <p class="muted">Testi pa pozicion është i detyrueshëm para aktivizimit. Një tentativë për armatosje (15 min), maksimumi 3/ditë UTC. AUTO përdor vetëm një sinjal të ri të çiftit të testuar me |score| ≥70, jo variantet V11/V12. Vlerat e planit kontrollohen edhe një herë. Hyrja IOC mund të mos mbushet ose të mbushet pjesërisht. Nuk rritet nominali për minimumin e kontratës. Pas restart-it armatosja fiket. Diagnostika nuk dërgon urdhra dhe tregon arsyet e bllokimit, edhe kur kufiri ditor është arritur.</p>
   </section>
-  <section class="panel"><h2>Pozicioni dhe rikontrolli Demo</h2><div id="demo13-active"></div>
+  <section class="panel"><h2>Pozicioni dhe rikontrolli Demo</h2><div id="demo13-active"></div><p id="demo13-recovery" class="muted"></p>
    <div class="form-grid"><button id="demo13-reconcile">Verifiko pozicionin / SL / TP</button><button id="demo13-close" class="danger-button">Mbyll pozicionin e këtij moduli Demo</button></div>
    <p class="muted">Ndalimi i hyrjeve nuk mbyll pozicionet. Mbyllja është reduce-only, vetëm për rastin e gjurmuar; nëse gjendja është e paqartë përdor direkt Binance Demo. SL/TP dhe mbyllja pas 60 minutash nuk garantohen kur rrjeti apo serveri dështojnë. Mos tregto paralelisht manualisht në të njëjtën llogari Demo.</p>
   </section>
@@ -204,7 +205,7 @@
  </section>
  <section id="users" class="tab owner" hidden><section class="panel"><h2>Krijo abonent</h2><form id="user-form" class="form-grid"><label>Email<input required type="email" name="email"></label><label>Fjalëkalimi fillestar (min. 12)<input required minlength="12" type="password" name="password"></label><label>Paketa<select name="plan"><option>FREE</option><option>BASIC</option><option>PRO</option><option>ELITE</option></select></label><label>Ditë aktive<input type="number" min="1" max="366" name="days" value="30" required></label><button class="primary">Krijo abonimin</button></form></section><section class="panel"><h2>Abonentët</h2><div class="scroll"><table><thead><tr><th>Email</th><th>Paketa</th><th>Skadon</th><th>Statusi</th><th>Veprim</th></tr></thead><tbody id="user-rows"></tbody></table></div></section></section>
  <section id="plans" class="tab" hidden><div id="plan-list" class="plan-grid"></div><p class="muted">Asnjë paketë abonenti nuk ka akses në API private apo tregtim. Pagesat automatike nuk janë lidhur ende.</p></section>
- <footer>Scalping AI PRO · v0.13.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
+ <footer>Scalping AI PRO · v0.14.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
  </main>
 </div>
 </body></html>
