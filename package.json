@@ -1,1 +1,16 @@
-{"name":"scalping-ai-pro","version":"0.7.0","private":true,"type":"module","engines":{"node":">=22"},"scripts":{"start":"node server-future.js","test":"node --test"}}
+{
+  "name": "scalping-ai-pro",
+  "version": "0.10.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server-future.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "web-push": "4.0.0"
+  }
+}

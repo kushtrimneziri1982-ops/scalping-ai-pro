@@ -1,0 +1,45 @@
+SCALPING AI PRO v0.10.0 — REPLAY + v0.8/v0.9
+================================================
+MOS BËJ DEPLOY TANI. Versioni v0.7 në Railway po mbledh të dhëna.
+Ky ZIP është vetëm për ruajtje derisa të përfundojë mbledhja.
+Nuk ka nevojë të instalosh v0.8 ose v0.9 veçmas.
+
+Pas mbledhjes, vetëm me miratimin e pronarit:
+1. Eksporto arkivin ditor për çdo datë UTC të mbuluar dhe raportin
+   JSON të sinjaleve nga Laboratori LIVE. Ruaji jashtë Railway.
+   Verifiko backup-in e DATA_DIR dhe Volume persistent. Mos ndrysho
+   Variables ose Volume gjatë mbledhjes; mos fshi të dhëna.
+2. Mos prek projektin tjetër Crypto Signal AI.
+3. Përditëso repository PRIVAT scalping-ai-pro me një commit të vetëm.
+   Nga v0.7, përfshihen këto ndryshime:
+   - package.json, package-lock.json
+   - engines/push.js, engines/insights.js, engines/calendar.js,
+     engines/replay.js (të rinj)
+   - public/manifest.webmanifest, public/sw.js, public/pwa.js,
+     public/insights.js, public/replay.js (të rinj)
+   - public/icon-192.png, public/icon-512.png, public/icon-maskable.png,
+     public/badge-96.png (të rinj)
+   - server-future.js, public/app.js, public/index.html, public/style.css
+   - README.md, UPDATE.txt
+   - test/push.test.js, test/pwa.test.js, test/insights.test.js,
+     test/insights-ui.test.js, test/calendar.test.js, test/replay.test.js,
+     test/replay-ui.test.js (të rinj)
+   - test/server.test.js
+   ZIP përmban edhe të gjithë skedarët e mëparshëm. Mos ngarko
+   node_modules, .env me vlera reale, research.json, push.json,
+   state.json ose arkivat private në GitHub.
+4. Prit Online; kontrollo /health: version 0.10.0, execution:false.
+   Kontrollo MBLEDHJA ON dhe arkivin. Deploy mund të ketë një pauzë;
+   mbledhja rifillon nëse ruhet i njëjti DATA_DIR persistent me
+   gjendjen e aktivizuar. Mos ndez instancë të dytë mbi të njëjtin arkiv.
+5. Provo grafikët, statistikat, kalendarin dhe instalimin PWA/njoftimet
+   e v0.8/v0.9. PWA nuk është APK apo Play Store.
+6. Te Replay V10: zgjidh 1 ditë / maksimum 30 sinjale. Nis testin
+   virtual, shkarko JSON pas përfundimit. Kontrollo që cikli i fundit
+   dhe numri i matjeve LIVE vazhdojnë të përditësohen. Nëse ka vonesë,
+   anulo vetëm Replay, jo mbledhjen. Krahaso origjinalin me variantet,
+   mungesat dhe skenarët e kostove; mos nxirr përfundim nga pak raste.
+
+Nuk kërkohet API e re me pagesë. Railway mund të ketë kosto sipas planit.
+Tregtimi real manual dhe automatik mbetet OFF. Asnjë variant nuk
+aktivizohet automatikisht. Rezultatet nuk garantojnë fitim.

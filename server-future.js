@@ -96,14 +96,43 @@ function publicSignals(plan){
  const list=db.signals.filter(s=>new Date(s.publishedAt).toISOString().slice(0,10)===day&&s.publishedAt<=now-(plan==='FREE'?900000:0)).sort((a,b)=>a.publishedAt-b.publishedAt);
  return (limit===null?list:list.slice(0,limit)).reverse().map(s=>signalView(s,plan))
 }
-const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8'};
-const staticFiles=new Set(['/','/style.css','/app.js']);
+// Independent manual replay job; never awaits in the live collector or scanner.
+let replayModule=null,replayJob={status:'IDLE'},replayResult=null,replayCancel=false,lastReplayStart=0;
+try{replayModule=await import('./engines/replay.js')}catch{console.error('Replay unavailable; collection continues.')}
+ // v0.9 research views are optional. Missing files never stop existing research.
+let insightsModule=null,insights=null,calendarModule=null,calendar=null;
+try{insightsModule=await import('./engines/insights.js');insights=insightsModule.createInsights({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Insights unavailable; collection continues.')}
+try{calendarModule=await import('./engines/calendar.js');calendar=calendarModule.createCalendar({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Calendar unavailable; collection continues.')}
+ // Push registration is optional. A missing optional module cannot crash research or quotes.
+let pushModule=null;
+try{pushModule=await import('./engines/push.js')}catch{console.error('Push module unavailable; market and research continue.')}
+const getPushUser=(email)=>{
+ if(email===ownerEmail)return {email,role:'OWNER',plan:'ELITE'};
+ const u=db.users.find(x=>x.email===email&&x.active&&x.expires>Date.now());
+ return u?{email,role:'SUBSCRIBER',plan:u.plan}:null;
+};
+const getPushEvents=(user,now)=>{
+ const signals=user.role==='OWNER'?db.signals.slice(-500):publicSignals(user.plan);
+ const headlines=pushModule.allowNews(user)?[...(news().status==='AVAILABLE'?news().items:[]),...research.view().headlines]:[];
+ return [...pushModule.makeEvents(user,signals,headlines,now),...(user.role==='OWNER'?calendar?.reminders(now)||[]:[])].sort((a,b)=>a.due-b.due);
+};
+let push=null;
+const pushContact=/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(process.env.RAILWAY_PUBLIC_DOMAIN||'')?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'mailto:'+ownerEmail;
+try{if(pushModule)push=pushModule.createPush({dataDir,ownerEmail,contact:pushContact,getUser:getPushUser,getEvents:getPushEvents,external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Push setup failed; market and research continue.')}
+const pushCookie=(value,maxAge)=>'pushdevice='+value+'; HttpOnly; SameSite=Strict; Path=/; Max-Age='+maxAge+(secure?'; Secure':'');
+function deviceId(req){
+ const value=req.headers.cookie?.split(';').map(x=>x.trim()).find(x=>x.startsWith('pushdevice='))?.slice(11)||'';
+ const [id,sig]=value.split('.');
+ return /^[a-f0-9]{48}$/.test(id||'')&&signed('push:'+id)===sig?id:null;
+}
+const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.png':'image/png'};
+const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
 const server=http.createServer(async(req,res)=>{
  res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'");
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
- if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-cache'});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.7.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
+ if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));if(!fs.existsSync(target))return json(res,404,{error:'Skedari mungon'});res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-store',...(pathname==='/sw.js'?{'Service-Worker-Allowed':'/'}:{})});res.end(fs.readFileSync(target));return}
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.10.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
  if(req.method==='POST'&&pathname==='/api/login'){
  const ip=req.socket.remoteAddress||'unknown',now=Date.now(),recent=(attempts.get(ip)||[]).filter(x=>x>now-600000);if(recent.length>=15)return json(res,429,{error:'Provo më vonë'});
  recent.push(now);attempts.set(ip,recent);
@@ -113,13 +142,32 @@ const server=http.createServer(async(req,res)=>{
  const valid=email===ownerEmail?compare(pw,salt,ownerHash):user&&compare(pw,user.salt,user.hash);
  if(!valid)return json(res,401,{error:'Email, fjalëkalim ose abonim jo i vlefshëm'});
  const id=randomBytes(32).toString('hex'),csrf=randomBytes(24).toString('hex');
+ // A different account signing in on this browser must not inherit old-account push alerts.
+ try{const token=deviceId(req);if(token&&push&&!push.view({email,role:email===ownerEmail?'OWNER':'SUBSCRIBER',plan:user?.plan||'ELITE'},token).enabled)push.remove(token,undefined)}catch{}
  sessions.set(id,{email,csrf,exp:now+8*3600000});return json(res,200,{ok:true},{'Set-Cookie':cookie(id+'.'+signed(id),28800)})
  }
  const u=auth(req);
  if(!u)return json(res,401,{error:'Hyr në llogari'});
  if(req.method!=='GET'&&req.headers['x-csrf-token']!==u.csrf)return json(res,403,{error:'Kërkesë e paautorizuar'});
- if(req.method==='POST'&&pathname==='/api/logout'){sessions.delete(u.id);return json(res,200,{ok:true},{'Set-Cookie':cookie('',0)})}
+ if(req.method==='POST'&&pathname==='/api/logout'){try{push?.remove(deviceId(req),u.email)}catch{}sessions.delete(u.id);return json(res,200,{ok:true},{'Set-Cookie':[cookie('',0),pushCookie('',0)]})}
  if(req.method==='GET'&&pathname==='/api/me')return json(res,200,{email:u.email,role:u.role,plan:u.plan,csrf:u.csrf,plans:db.plans});
+ if(pathname==='/api/push'&&req.method==='GET'){
+  return json(res,200,push?push.view(u,deviceId(req)):{available:false,external:false,enabled:false,error:'Moduli push nuk është instaluar.'});
+ }
+ if(req.method==='POST'&&pathname==='/api/push/subscribe'){
+  if(!push)return json(res,503,{error:'Moduli push nuk është instaluar.'});
+  try{const result=push.subscribe(u,deviceId(req),await body(req));return json(res,200,result.settings,{'Set-Cookie':pushCookie(result.id+'.'+signed('push:'+result.id),90*86400)})}
+  catch(e){return json(res,400,{error:e.message})}
+ }
+ if(req.method==='POST'&&pathname==='/api/push/unsubscribe'){
+  try{push?.remove(deviceId(req),u.email);return json(res,200,{enabled:false},{'Set-Cookie':pushCookie('',0)})}
+  catch(e){return json(res,503,{error:e.message})}
+ }
+ if(req.method==='POST'&&pathname==='/api/push/test'){
+  if(!push)return json(res,503,{error:'Moduli push nuk është instaluar.'});
+  try{const result=await push.test(u,deviceId(req));return json(res,200,result)}
+  catch(e){return json(res,400,{error:e.message})}
+ }
  if(req.method==='GET'&&pathname==='/api/dashboard'){
  const s=snapshot();const owner=u.role==='OWNER';
  const result={marketStatus:s.status,updatedAt:s.updatedAt,error:s.error,signals:owner?s.signals:publicSignals(u.plan),markets:owner?s.markets.slice(0,30):[],news:owner||['PRO','ELITE'].includes(u.plan)?news():null,executionEnabled:false};
@@ -128,7 +176,48 @@ const server=http.createServer(async(req,res)=>{
  return json(res,200,result)
  }
  if(u.role!=='OWNER')return json(res,403,{error:'Vetëm pronari ka akses'});
- if(req.method==='GET'&&pathname==='/api/owner/research')return json(res,200,research.view());
+ if(req.method==='GET'&&pathname==='/api/owner/replay')return json(res,200,{...replayJob,available:!!replayModule,execution:false});
+ if(req.method==='GET'&&pathname==='/api/owner/replay/report'){
+  if(!replayResult||replayJob.status!=='DONE')return json(res,404,{error:'Nuk ka raport të përfunduar'});
+  return json(res,200,replayResult,{'Content-Disposition':'attachment; filename="replay-v10.json"'});
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/replay/cancel'){
+  if(replayJob.status!=='RUNNING')return json(res,409,{error:'Nuk ka test në proces'});
+  replayCancel=true;return json(res,200,{status:'CANCELLING'});
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/replay'){
+  if(!replayModule)return json(res,503,{error:'Moduli Replay mungon'});
+  let options;try{options=replayModule.validateReplay(await body(req))}catch(e){return json(res,400,{error:e.message})}
+  if(process.env.DISABLE_EXTERNAL_DATA==='true')return json(res,503,{error:'Të dhënat e jashtme janë të çaktivizuara'});
+  if(replayJob.status==='RUNNING'||backtestJob.status==='RUNNING'||Date.now()-lastReplayStart<30000)return json(res,429,{error:'Prit përfundimin e testit tjetër ose 30 sekonda'});
+  const rows=structuredClone(research.report().observations),now=Date.now();
+  lastReplayStart=now;replayCancel=false;replayResult=null;
+  replayJob={status:'RUNNING',startedAt:now,options,completed:0,total:0};
+  replayModule.runReplay(rows,options,{progress:({completed,total})=>{replayJob={...replayJob,completed,total}},cancelled:()=>replayCancel}).then(result=>{
+   replayResult=result;replayJob={...replayJob,status:'DONE',finishedAt:Date.now()};
+  }).catch(e=>{replayJob={...replayJob,status:replayCancel?'CANCELLED':'ERROR',finishedAt:Date.now(),error:replayCancel?'Testi u anulua':e.message||'Testi dështoi'}});
+  return json(res,202,replayJob);
+ }
+  if(req.method==='GET'&&pathname==='/api/owner/insights'){
+  if(!insights)return json(res,503,{error:'Moduli i grafikëve mungon'});
+  const q=new URL(req.url,'http://localhost').searchParams;
+  let options;try{options=insightsModule.validateQuery(q.get('symbol'),q.get('interval'))}catch(e){return json(res,400,{error:e.message})}
+  try{
+   const series=await insights.chart(options.symbol,options.interval),now=Date.now();
+   const context=insightsModule.contextView(research.view(),options.symbol,now);
+   const scan=snapshot(),signal=scan.status==='LIVE_DATA'&&scan.updatedAt&&now-scan.updatedAt<=180000?scan.signals.find(s=>s.symbol===options.symbol):null;
+   return json(res,200,{...series,context,filter:insightsModule.evaluateFilter(signal,series.technical,context,now),execution:false});
+  }catch(e){return json(res,503,{error:e.message||'Grafiku nuk u ngarkua'})}
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/performance'){
+  if(!insightsModule)return json(res,503,{error:'Moduli i statistikave mungon'});
+  return json(res,200,insightsModule.summarizeObservations(research.report().observations,Date.now()));
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/calendar'){
+  if(!calendar)return json(res,503,{error:'Moduli i kalendarit mungon'});
+  return json(res,200,await calendar.refresh());
+ }
+  if(req.method==='GET'&&pathname==='/api/owner/research')return json(res,200,research.view());
  if(req.method==='POST'&&pathname==='/api/owner/research'){
   const x=await body(req);
   if(typeof x.enabled!=='boolean')return json(res,400,{error:'Vlerë jo e vlefshme'});
@@ -147,7 +236,7 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==='POST'&&pathname==='/api/owner/backtest'){
   let options;try{const input=await body(req);options=input.mode==='batch'?validateBatch(input):validateBacktest(input)}catch(e){return json(res,400,{error:e.message})}
   if(process.env.DISABLE_EXTERNAL_DATA==='true')return json(res,503,{error:'Të dhënat e jashtme janë të çaktivizuara'});
-  if(backtestJob.status==='RUNNING'||Date.now()-lastBacktestStart<30000)return json(res,429,{error:'Prit përfundimin e testit ose 30 sekonda'});
+  if(backtestJob.status==='RUNNING'||replayJob.status==='RUNNING'||Date.now()-lastBacktestStart<30000)return json(res,429,{error:'Prit përfundimin e testit ose 30 sekonda'});
   lastBacktestStart=Date.now();backtestJob={status:'RUNNING',startedAt:lastBacktestStart,options,progress:0,stage:'Përgatitja'};
   const started=lastBacktestStart;
   db.backtestPending={startedAt:started,options};
@@ -188,7 +277,7 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==='POST'&&pathname==='/api/owner/user-status'){
  const x=await body(req),user=db.users.find(y=>y.email===x.email);
  if(!user||typeof x.active!=='boolean')return json(res,400,{error:'Llogari jo e vlefshme'});
- user.active=x.active;if(!x.active)for(const [id,s] of sessions)if(s.email===user.email)sessions.delete(id);
+ user.active=x.active;if(!x.active){for(const [id,s] of sessions)if(s.email===user.email)sessions.delete(id);try{push?.removeUser(user.email)}catch{}}
  save();return json(res,200,{ok:true})
  }
  if(req.method==='POST'&&pathname==='/api/owner/settings'){
@@ -204,7 +293,7 @@ const server=http.createServer(async(req,res)=>{
  return json(res,404,{error:'Nuk u gjet'});
  }catch(e){return json(res,400,{error:'Kërkesa dështoi. Kontrollo të dhënat.'})}
 });
-server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.7.0 running; execution disabled'));
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.10.0 running; execution disabled'));
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
  cycle().catch(()=>{});refreshNews();
@@ -212,5 +301,10 @@ if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  setInterval(()=>{if(research.feed.enabled)research.feed.tick()},5000).unref();
  setInterval(()=>cycle().catch(()=>{}),Math.max(60000,Number(process.env.SCAN_INTERVAL_MS)||120000));
  setInterval(refreshNews,15*60000);
+ // Independent asynchronous queue; never awaited by market, risk or research timers.
+ setInterval(()=>push?.tick().catch(()=>{}),30000).unref();
+ // Calendar refresh is independent and slow; no awaited connection in collection cycles.
+ if(calendar){setTimeout(()=>calendar.refresh().catch(()=>{}),60000).unref();setInterval(()=>calendar.refresh().catch(()=>{}),30*60000).unref();}
+
 }
 setInterval(()=>{for(const [id,s] of sessions)if(s.exp<Date.now())sessions.delete(id);for(const [ip,arr] of attempts)if(!arr.some(x=>x>Date.now()-600000))attempts.delete(ip)},60000).unref();
