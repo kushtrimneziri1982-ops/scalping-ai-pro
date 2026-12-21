@@ -109,7 +109,7 @@ try{const mod=await import('./engines/portfolio12.js');portfolio12=mod.createPor
 try{const mod=await import('./engines/quality12.js');quality12=mod.createQuality12({dataDir,source:()=>research.view()})}catch{console.error('Quality V12 unavailable; collection continues.')}
 // Optional signed DEMO-only transport, never awaited by market or research.
 let demo13=null;
-try{const mod=await import('./engines/demo13.js');demo13=mod.createDemo13({dataDir,source:snapshot})}catch{console.error('Demo V13 unavailable; collection continues.')}
+try{const mod=await import('./engines/demo13.js');demo13=mod.createDemo13({dataDir,source:snapshot})}catch{console.error('Demo V14 unavailable; collection continues.')}
 
 
 
@@ -146,7 +146,7 @@ const server=http.createServer(async(req,res)=>{
  const pathname=new URL(req.url,'http://localhost').pathname;
  try{
  if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));if(!fs.existsSync(target))return json(res,404,{error:'Skedari mungon'});res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-store',...(pathname==='/sw.js'?{'Service-Worker-Allowed':'/'}:{})});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.13.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:'0.14.0',market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
  if(req.method==='POST'&&pathname==='/api/login'){
  const ip=req.socket.remoteAddress||'unknown',now=Date.now(),recent=(attempts.get(ip)||[]).filter(x=>x>now-600000);if(recent.length>=15)return json(res,429,{error:'Provo më vonë'});
  recent.push(now);attempts.set(ip,recent);
@@ -194,14 +194,15 @@ const server=http.createServer(async(req,res)=>{
   if(!demo13)return json(res,503,{error:'Moduli Demo mungon'});return json(res,200,demo13.view());
  }
  if(req.method==='GET'&&pathname==='/api/owner/demo13/report'){
-  if(!demo13)return json(res,503,{error:'Moduli Demo mungon'});return json(res,200,demo13.report(),{'Content-Disposition':'attachment; filename="demo-v13.json"'});
+  if(!demo13)return json(res,503,{error:'Moduli Demo mungon'});return json(res,200,demo13.report(),{'Content-Disposition':'attachment; filename="demo-v14.json"'});
  }
- if(req.method==='POST'&&['inspect','test','arm','disarm','manual','reconcile','close'].some(a=>pathname==='/api/owner/demo13/'+a)){
+ if(req.method==='POST'&&['inspect','diagnose','test','arm','disarm','manual','reconcile','close'].some(a=>pathname==='/api/owner/demo13/'+a)){
   if(!demo13)return json(res,503,{error:'Moduli Demo mungon'});
   const x=await body(req),action=pathname.split('/').at(-1);
   try{
    let r;
    if(action==='inspect')r=await demo13.inspect();
+   if(action==='diagnose')r=await demo13.diagnose(x);
    if(action==='test')r=await demo13.testOrder(x);
    if(action==='arm')r=demo13.armMode(x);
    if(action==='disarm')r=demo13.disarm();
@@ -372,7 +373,7 @@ const server=http.createServer(async(req,res)=>{
  return json(res,404,{error:'Nuk u gjet'});
  }catch(e){return json(res,400,{error:'Kërkesa dështoi. Kontrollo të dhënat.'})}
 });
-server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.13.0 running; live execution disabled'));
+server.listen(Number(process.env.PORT)||3000,'0.0.0.0',()=>console.log('Scalping AI PRO 0.14.0 running; live execution disabled'));
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
  cycle().catch(()=>{});refreshNews();

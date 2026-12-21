@@ -31,7 +31,7 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/portfolio12.js')).status,200);
  for(const route of ['/api/owner/demo13','/api/owner/demo13/report'])assert.equal((await request(route)).status,401);
  assert.equal((await request('/demo13.js')).status,200);
- const health=await(await request('/health')).json();assert.equal(health.version,'0.13.0');assert.equal(health.execution,false);
+ const health=await(await request('/health')).json();assert.equal(health.version,'0.14.0');assert.equal(health.execution,false);
  const manifestResponse=await request('/manifest.webmanifest');assert.match(manifestResponse.headers.get('content-type'),/application\/manifest\+json/);
  const manifest=await manifestResponse.json();assert.equal(manifest.display,'standalone');
  for(const icon of manifest.icons){const r=await request(icon.src);assert.equal(r.headers.get('content-type'),'image/png');const png=Buffer.from(await r.arrayBuffer());const [w,h]=icon.sizes.split('x').map(Number);assert.equal(png.readUInt32BE(16),w);assert.equal(png.readUInt32BE(20),h)}
@@ -52,6 +52,8 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  const demo=await(await request('/api/owner/demo13','GET',null,owner)).json();
  assert.equal(demo.mode,'DEMO_ONLY');assert.equal(demo.execution,false);assert.equal(demo.liveExecution,false);assert.equal(demo.external,false);assert.equal(demo.arm,null);
  assert.equal((await request('/api/owner/demo13/inspect','POST',{},owner)).status,403);
+ assert.equal((await request('/api/owner/demo13/diagnose','POST',{symbol:'BTCUSDT',notional:100},owner)).status,403);
+ assert.equal((await request('/api/owner/demo13/diagnose','POST',{symbol:'BTCUSDT',notional:100},owner,who.csrf)).status,400);
  assert.equal((await request('/api/owner/demo13/inspect','POST',{},owner,who.csrf)).status,400);
  assert.equal((await request('/api/owner/demo13/manual','POST',{},owner,who.csrf)).status,400);
  assert.equal((await request('/api/owner/demo13/arm','POST',{mode:'AUTO',notional:100,confirm:'ARM DEMO'},owner,who.csrf)).status,400);
@@ -111,7 +113,7 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/users','POST',{email:'basic@example.com',password:'subscriber-pass-123',plan:'BASIC',days:30},owner,who.csrf)).status,201);
  const b=await request('/api/login','POST',{email:'basic@example.com',password:'subscriber-pass-123'});assert.equal(b.status,200);const subscriber=b.headers.get('set-cookie').split(';')[0];
  for(const route of ['/api/owner/portfolio12','/api/owner/portfolio12/report','/api/owner/quality12'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
- const sub=await(await request('/api/me','GET',null,subscriber)).json();assert.equal(sub.role,'SUBSCRIBER');for(const route of ['/api/owner/demo13','/api/owner/demo13/report'])assert.equal((await request(route,'GET',null,subscriber)).status,403);assert.equal((await request('/api/owner/demo13/arm','POST',{},subscriber,sub.csrf)).status,403);assert.equal((await request('/api/owner/portfolio12','POST',{enabled:true},subscriber,sub.csrf)).status,403);
+ const sub=await(await request('/api/me','GET',null,subscriber)).json();assert.equal(sub.role,'SUBSCRIBER');for(const route of ['/api/owner/demo13','/api/owner/demo13/report'])assert.equal((await request(route,'GET',null,subscriber)).status,403);assert.equal((await request('/api/owner/demo13/arm','POST',{},subscriber,sub.csrf)).status,403);assert.equal((await request('/api/owner/demo13/diagnose','POST',{symbol:'BTCUSDT',notional:100},subscriber,sub.csrf)).status,403);assert.equal((await request('/api/owner/portfolio12','POST',{enabled:true},subscriber,sub.csrf)).status,403);
  for(const route of ['/api/owner/lab11','/api/owner/lab11/report','/api/owner/execution'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
  for(const route of ['/api/owner/lab11','/api/owner/execution/draft'])assert.equal((await request(route,'POST',{},subscriber,sub.csrf)).status,403);
 
