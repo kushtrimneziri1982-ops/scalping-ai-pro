@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Scalping AI PRO",
+  "short_name": "Scalping AI",
+  "description": "Analizë e tregut Binance USD-M Futures dhe sinjale eksperimentale.",
+  "lang": "sq",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b1018",
+  "theme_color": "#0b1018",
+  "icons": [
+    {"src":"/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/icon-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}
