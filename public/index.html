@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.7.0"></script></head>
+<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><meta name="theme-color" content="#0b1018"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.10.0"></script><script defer src="/pwa.js?v=0.10.0"></script><script defer src="/insights.js?v=0.10.0"></script><script defer src="/replay.js?v=0.10.0"></script></head>
 <body>
 <section id="login" class="login-shell">
  <form id="login-form" class="login-card">
@@ -7,12 +7,12 @@
   <h1>Hyr në platformë</h1><p>Analizë e tregut Binance USD-M Futures.</p>
   <label>Email<input required type="email" name="email" autocomplete="username" placeholder="email@example.com"></label>
   <label>Fjalëkalimi<input required type="password" name="password" autocomplete="current-password" placeholder="Fjalëkalimi yt"></label>
-  <button class="primary">Hyr në llogari</button><p id="login-error" class="error" role="alert"></p>
+  <button class="primary">Hyr në llogari</button><button id="install-login" type="button">Instalo aplikacionin</button><p id="login-install-state" class="muted"></p><p id="login-error" class="error" role="alert"></p>
  </form>
 </section>
 <div id="app" class="shell" hidden>
  <aside><div class="brand"><span class="logo">S</span><span>SCALPING <b>AI</b><small>PRO</small></span></div>
- <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
+ <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button data-tab="notifications">Njoftimet</button><button class="owner" data-tab="charts">Grafikët &amp; analiza</button><button class="owner" data-tab="performance">Statistikat &amp; kalendari</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="replay">Replay V10</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
  <div class="aside-bottom"><div id="identity"></div><button id="logout">Dil</button></div>
  </aside>
  <main>
@@ -22,12 +22,22 @@
  <article><span>BURIMI I TË DHËNAVE</span><strong>Binance</strong><small>Vetëm tregu Futures</small></article>
  <article><span>SINJALET E DISPONUESHME</span><strong id="signal-count">—</strong><small id="updated">Në pritje</small></article>
  <article class="owner"><span>BILANCI PRIVAT</span><strong id="balance">—</strong><small id="account-status">API e pakonfiguruar</small></article>
- <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.7.0</small></article>
+ <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.10.0</small></article>
  </div><section class="panel owner"><div class="panel-head"><h2>Market scanner</h2><span id="quote-status" class="badge warn">Duke u lidhur…</span></div><p id="price-updated" class="muted">Çmimi i fundit i kontratës Futures · cikël 2–5 sekonda</p><div class="scroll"><table><thead><tr><th>Çifti</th><th>Çmimi i fundit</th><th>24h</th><th>Volumi USDT</th></tr></thead><tbody id="market-rows"></tbody></table></div></section>
  <section class="panel"><div class="panel-head"><h2>Sinjalet e fundit</h2><button data-go="signals">Shiko të gjitha</button></div><div id="recent-signals" class="cards"></div></section>
  <section class="panel owner"><h2>Motorët e analizës</h2><div class="engines" id="engines"></div></section></section>
  <section id="signals" class="tab" hidden><section class="panel"><div class="panel-head"><h2>Sinjalet e tregut</h2><select id="filter"><option value="ALL">Të gjitha</option><option>LONG</option><option>SHORT</option><option>WAIT</option></select></div><div id="all-signals" class="cards"></div></section><p class="muted">Rezultati është një vlerësim eksperimental, jo probabilitet fitimi. Nivelet e sinjalit nuk janë urdhra të ekzekutuar.</p></section>
  <section id="news" class="tab" hidden><section class="panel"><h2>Lajme & makroekonomi</h2><p class="muted">Burime zyrtare, pa pretendime për sentimentin ose ndikimin automatik.</p><div id="news-list"></div></section></section>
+ <section id="notifications" class="tab" hidden>
+ <section class="panel"><div class="panel-head"><h2>Aplikacioni në telefon</h2><img class="install-icon" src="/icon-192.png" width="48" height="48" alt=""></div>
+ <button class="primary" id="install-app" type="button">Instalo aplikacionin</button><p class="muted" id="install-state">Instalimi kërkon Chrome në Android.</p></section>
+ <section class="panel"><div class="panel-head"><h2>Njoftimet push</h2><span id="push-state" class="badge">NJOFTIME OFF</span></div>
+ <p id="push-plan" class="muted">Duke lexuar paketën…</p>
+ <div class="push-options"><label><input type="checkbox" id="push-signals" checked disabled> Sinjalet LONG / SHORT</label><label><input type="checkbox" id="push-news" disabled> Lajme makro të reja (Fed, CPI, punësimi)</label></div>
+ <div class="form-grid push-buttons"><button class="primary" id="push-save" type="button" disabled>Aktivizo njoftimet</button><button id="push-test" type="button" disabled>Dërgo provë</button><button id="push-disable" type="button" disabled>Çaktivizo në këtë pajisje</button><button id="push-refresh" type="button">Rifresko statusin</button></div>
+ <p id="pwa-status" role="status">Në pritje.</p><p id="push-last" class="muted">Dërgesa e fundit: —</p>
+ <p class="muted">Njoftimet kërkojnë lejen e telefonit dhe lidhje interneti. Mund të vonohen ose të mos mbërrijnë. Mbyllja e aplikacionit nuk është çaktivizim; butoni Dil i ndal në këtë pajisje. Teksti mund të shfaqet në ekranin e kyçur. BLS kërkon Laboratorin LIVE aktiv. Sinjalet janë eksperimentale, jo urdhra.</p></section>
+ </section>
  <section id="settings" class="tab owner" hidden><section class="panel"><div class="panel-head"><h2>Konfigurimi privat i rrezikut</h2><span class="badge danger">EKZEKUTIMI I BLLOKUAR</span></div><p class="muted">Aplikohen në kontrollin e urdhrave paraprakë. Nuk ndryshojnë leverage në Binance dhe nuk dërgojnë urdhra.</p>
  <form id="settings-form" class="form-grid"><label>Leverage i planifikuar<select name="leverage"><option value="1">x1</option><option value="2">x2</option><option value="3">x3</option><option value="5">x5</option><option value="10">x10</option></select></label><label>Vlera nominale e pozicionit (USDT)<input name="notional" type="number" min="1" step="0.01" required></label><label>Humbja maksimale ditore e planifikuar (%)<input name="dailyLossPct" type="number" min=".1" max="10" step=".1" required></label><label>Humbja maksimale për një tregtim (%)<input name="maxTradeLossPct" type="number" min=".1" max="2" step=".1" required></label><label>Risk/Reward minimal, pas kostove<input name="minRewardRisk" type="number" min="1" max="10" step=".1" required></label><label>Spread maksimal (%)<input name="maxSpreadPct" type="number" min=".01" max=".2" step=".01" required></label><button class="primary">Ruaj konfigurimin</button></form>
  <div class="execution"><h3>Kontrollet automatike</h3><p class="muted">Analizon kandidatin më të fortë të skanerit, kontrollon llogarinë reale dhe regjistron rezultatin. Asnjë urdhër nuk dërgohet.</p><div id="auto-status" class="badge warn">AUTO PREVIEW OFF</div><p><button id="toggle-auto">Aktivizo auto-preview</button> <button id="halt" class="danger-button">Emergency Stop — ndalo auto-preview</button></p></div>
@@ -51,6 +61,58 @@
  <p id="backtest-status" role="status">Në pritje të testit.</p></section>
  <section class="panel"><div class="panel-head"><h2>Rezultatet e krahasimit</h2><button id="backtest-refresh">Rifresko</button></div><div id="backtest-result" class="muted">Ende nuk ka rezultate.</div></section>
  </section>
+ <section id="charts" class="tab owner" hidden>
+ <section class="panel chart-panel">
+  <div class="panel-head"><h2>Grafiku Futures</h2><span id="chart-status" class="badge">Në pritje</span></div>
+  <div class="chart-controls"><label>Çifti<select id="chart-symbol"><option>BTCUSDT</option><option>ETHUSDT</option></select></label>
+  <label>Intervali<select id="chart-interval"><option>5m</option><option>15m</option><option>1h</option><option>4h</option></select></label>
+  <button id="chart-refresh">Rifresko</button></div>
+  <div class="chart-quote"><strong id="chart-price">—</strong><small id="chart-time" class="muted">Qiriu i fundit i mbyllur</small></div>
+  <div class="chart-box"><canvas id="candle-chart" tabindex="0" aria-label="Grafiku i qirinjve dhe volumit. Përdor shigjetat për të zgjedhur qirinj."></canvas></div>
+  <div class="chart-control-row"><label>Qirinj në ekran<select id="chart-zoom"><option>40</option><option selected>80</option><option>120</option><option>200</option></select></label><label class="chart-pan">Zhvendos në histori<input id="chart-pan" type="range" min="0" max="140" value="140"></label></div>
+  <p id="chart-detail" class="chart-detail muted" aria-live="polite">Prek grafikun për OHLC dhe volumin e qiriut.</p>
+  <p class="muted chart-legend"><span class="legend-up">■</span> Rritës <span class="legend-down">■</span> Rënës <span class="legend-zone">━</span> Zona të mundshme <span class="legend-level">┄</span> Nivele të sinjalit</p>
+ </section>
+ <section class="panel"><h2>Regjimi i tregut</h2><div id="chart-regime"></div><p class="muted">ADX/EMA, volatiliteti ATR, RSI, qirinj dhe strukturë nga intervali i zgjedhur. Të gjitha janë heuristika eksperimentale.</p></section>
+ <section class="panel"><h2>Zonat e mundshme të likuiditetit</h2><div id="chart-zones"></div><p class="muted">Grupe ekstremesh të konfirmuara në 80 qirinjtë e fundit, jo urdhra realë, jo heatmap likuidimesh. Nuk parashikojnë se ku do të lëvizë çmimi.</p></section>
+ <section class="panel"><h2>Order flow &amp; Futures</h2><div id="chart-flow"></div><p class="muted">Matjet nga Laboratori LIVE; nëse mbledhja është OFF ose matja është e vjetër, nuk përdoren.</p></section>
+ <section class="panel"><h2>Kontroll shtesë i sinjalit</h2><div id="chart-filter"></div><p class="muted">Kontroll eksperimental, i ndarë nga skaneri. Nuk ndryshon, fsheh apo ekzekuton sinjalet ekzistuese. As miratimi i të gjithë filtrave nuk provon një avantazh fitimprurës.</p></section>
+ </section>
+ <section id="performance" class="tab owner" hidden>
+ <section class="panel"><div class="panel-head"><h2>Performanca virtuale · 14 ditë</h2><button id="performance-refresh">Rifresko</button></div><div id="performance-stats" class="muted">Në pritje</div>
+ <div id="performance-curve-box" class="chart-box performance-curve" hidden><canvas id="performance-curve" aria-label="PNL virtual kumulativ i rasteve të pavarura"></canvas></div>
+ <div id="performance-groups"></div><p class="muted">Vetëm sinjalet e mbyllura dhe të verifikuara në Laborator; rastet në pritje ose të përjashtuara nuk numërohen si fitore/humbje. PNL kumulativ është shuma e rasteve virtuale të pavarura, jo kapital i një portofoli.</p></section>
+ <section class="panel"><div class="panel-head"><h2>Kalendari ekonomik</h2><button id="calendar-refresh">Rifresko</button></div><p id="calendar-status" class="muted" role="status">Në pritje</p><div id="calendar-alerts"></div>
+ <h3>Publikimet BLS · 90 ditët e ardhshme</h3><div id="calendar-bls"></div>
+ <h3>FOMC · data orientuese</h3><div id="calendar-fed"></div>
+ <p class="muted">BLS: CPI, punësimi, PPI dhe JOLTS, kur burimi jep orar të vlefshëm. Orët shfaqen sipas pajisjes. FOMC: referencë nga 12 nëntor 2026, jo orar i verifikuar në kohë reale. Nuk është kalendar i plotë ekonomik.</p>
+ <div class="official-links"><a href="https://www.bls.gov/help/hlpiCAL.htm" target="_blank" rel="noopener noreferrer">Kalendari zyrtar BLS ↗</a><a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm" target="_blank" rel="noopener noreferrer">Kalendari zyrtar FED ↗</a></div>
+ </section></section>
+ <section id="replay" class="tab owner" hidden>
+ <section class="panel">
+ <div class="panel-head"><h2>Replay i sinjaleve të arkivuara</h2><span class="badge warn">VIRTUAL · x1</span></div>
+ <p>Krahaso sinjalet që janë regjistruar realisht në Laboratorin LIVE. Shtatë variante eksperimentale, 100 USDT nominal për rast, komision 0.05% dhe slippage 0.05% / 0.10% / 0.20% për anë. Asnjë urdhër real.</p>
+ <form id="replay-form" class="form-grid">
+ <label>Periudha e sinjaleve<select name="days"><option value="1">24 orët e fundit</option><option value="3">3 ditë</option><option value="7" selected>7 ditë</option><option value="14">14 ditë</option></select></label>
+ <label>Maksimum raste<select name="maxCases"><option value="30">30</option><option value="60" selected>60</option><option value="120">120</option></select></label>
+ <button class="primary" id="replay-start">Nis Replay</button><button type="button" id="replay-cancel" disabled>Anulo vetëm Replay</button></form>
+ <p id="replay-status" role="status" class="muted">Në pritje.</p><progress id="replay-progress" value="0" max="100" hidden>0%</progress>
+ <p class="muted">Merr qirinj historikë publikë sipas kërkesës. Mbledhja LIVE dhe sinjalet ekzistuese nuk ndalen. Replay nuk nis automatikisht dhe nuk punon njëkohësisht me backtest-in. Rezultati mbahet në memorien e serverit deri në testin tjetër ose restart; shkarko JSON për ruajtje.</p>
+ <button id="replay-download" disabled>Shkarko raportin JSON</button>
+ </section>
+ <section class="panel" id="replay-results" hidden>
+ <h2>Krahasimi i varianteve</h2><div id="replay-cohort"></div><div id="replay-audit"></div><div id="replay-comparison"></div>
+ <p class="muted">Rastet e bllokuara nuk numërohen si fitore. PNL është shuma e simulimeve të pavarura, jo equity i një portofoli. Vetëm variantet me filtër përsëritjeje bllokojnë mbivendosje brenda çiftit.</p>
+ </section>
+ <section class="panel" id="replay-detail-panel" hidden><h2>Analiza e variantit</h2>
+ <div class="form-grid"><label>Varianti<select id="replay-variant"></select></label><label>Kosto<select id="replay-cost"><option value="low">Slippage 0.05%</option><option value="base" selected>Slippage 0.10%</option><option value="stress">Slippage 0.20%</option></select></label></div>
+ <div id="replay-metrics"></div><h3>Periudhat kronologjike</h3><div id="replay-periods"></div>
+ <h3>Regjimet e tregut para sinjalit</h3><div id="replay-regimes"></div><h3>Volatiliteti para sinjalit</h3><div id="replay-volatility"></div>
+ <h3>Arsyet e daljes / filtrimit</h3><div id="replay-reasons"></div>
+ <h3>Rastet e testuara</h3><div id="replay-cases"></div>
+ <p class="muted">MFE/MAE janë vlerësime minimale nga qirinjtë e plotë para daljes dhe çmimi i daljes; ekstremet e minutës së daljes nuk përdoren. Për ndarjet kohore nuk bëhet optimizim. Kontrolli i fundit mund të përmbajë data të parë më herët.</p>
+ </section>
+ </section>
  <section id="research" class="tab owner" hidden>
  <section class="panel"><div class="panel-head"><h2>Laboratori LIVE</h2><span id="research-badge" class="badge warn">Në pritje</span></div>
  <p>Mbledh të dhëna reale për BTCUSDT dhe ETHUSDT çdo minutë dhe mat sinjalet e reja të skanerit. Nuk hap pozicione dhe nuk prek bilancin.</p>
@@ -63,7 +125,7 @@
  </section>
  <section id="users" class="tab owner" hidden><section class="panel"><h2>Krijo abonent</h2><form id="user-form" class="form-grid"><label>Email<input required type="email" name="email"></label><label>Fjalëkalimi fillestar (min. 12)<input required minlength="12" type="password" name="password"></label><label>Paketa<select name="plan"><option>FREE</option><option>BASIC</option><option>PRO</option><option>ELITE</option></select></label><label>Ditë aktive<input type="number" min="1" max="366" name="days" value="30" required></label><button class="primary">Krijo abonimin</button></form></section><section class="panel"><h2>Abonentët</h2><div class="scroll"><table><thead><tr><th>Email</th><th>Paketa</th><th>Skadon</th><th>Statusi</th><th>Veprim</th></tr></thead><tbody id="user-rows"></tbody></table></div></section></section>
  <section id="plans" class="tab" hidden><div id="plan-list" class="plan-grid"></div><p class="muted">Asnjë paketë abonenti nuk ka akses në API private apo tregtim. Pagesat automatike nuk janë lidhur ende.</p></section>
- <footer>Scalping AI PRO · v0.7.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
+ <footer>Scalping AI PRO · v0.10.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
  </main>
 </div>
 </body></html>
