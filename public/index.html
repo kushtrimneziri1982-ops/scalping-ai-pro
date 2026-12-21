@@ -22,7 +22,7 @@
  <article><span>BURIMI I TË DHËNAVE</span><strong>Binance</strong><small>Vetëm tregu Futures</small></article>
  <article><span>SINJALET E DISPONUESHME</span><strong id="signal-count">—</strong><small id="updated">Në pritje</small></article>
  <article class="owner"><span>BILANCI PRIVAT</span><strong id="balance">—</strong><small id="account-status">API e pakonfiguruar</small></article>
- <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.4.0</small></article>
+ <article class="owner"><span>EKZEKUTIMI LIVE</span><strong class="warn">OFF</strong><small>Urdhrat të çaktivizuar në v0.5.0</small></article>
  </div><section class="panel owner"><div class="panel-head"><h2>Market scanner</h2><span id="quote-status" class="badge warn">Duke u lidhur…</span></div><p id="price-updated" class="muted">Çmimi i fundit i kontratës Futures · cikël 2–5 sekonda</p><div class="scroll"><table><thead><tr><th>Çifti</th><th>Çmimi i fundit</th><th>24h</th><th>Volumi USDT</th></tr></thead><tbody id="market-rows"></tbody></table></div></section>
  <section class="panel"><div class="panel-head"><h2>Sinjalet e fundit</h2><button data-go="signals">Shiko të gjitha</button></div><div id="recent-signals" class="cards"></div></section>
  <section class="panel owner"><h2>Motorët e analizës</h2><div class="engines" id="engines"></div></section></section>
@@ -38,22 +38,22 @@
  <section class="panel"><div class="panel-head"><h2>Historiku i kontrolleve</h2><button id="refresh-journal">Rifresko</button></div><p class="muted">Regjistron kontrollet manuale dhe automatike, jo transaksione reale apo fitime.</p><div id="risk-journal"></div></section></section>
  <section id="backtest" class="tab owner" hidden>
  <section class="panel"><div class="panel-head"><h2>Backtest historik</h2><span class="badge warn">VIRTUAL · x1</span></div>
- <p class="muted">Krahaso 3 strategjitë origjinale dhe 3 variante eksperimentale V4 me qirinj të mbyllur 1m, 5m, 15m dhe 1h të Binance Futures. Nuk përdor bilancin real dhe nuk dërgon urdhra.</p>
+ <p class="muted">Krahaso 8 strategji historike, përfshirë variantet 15m/1h, me qirinj të mbyllur 1m, 5m, 15m dhe 1h të Binance Futures. Nuk përdor bilancin real dhe nuk dërgon urdhra.</p>
  <form id="backtest-form" class="form-grid">
- <label>Çifti Futures<input name="symbol" list="market-symbols" value="DOGEUSDT" required maxlength="28" autocomplete="off"></label>
- <label>Periudha<select name="days"><option value="7">7 ditë</option><option value="14">14 ditë</option><option value="30">30 ditë</option></select></label>
+ <label>Modaliteti<select name="mode"><option value="single">Një test</option><option value="batch">Testim në grup</option></select></label><label id="single-symbol-label">Çifti Futures<input name="symbol" list="market-symbols" value="DOGEUSDT" required maxlength="28" autocomplete="off"></label>
+ <label id="batch-symbol-label" hidden>Çiftet Futures (1–2, me presje)<input name="symbols" value="DOGEUSDT,XRPUSDT" maxlength="60" autocomplete="off"></label><label>Ditë për periudhë<select name="days"><option value="7">7 ditë</option><option value="14">14 ditë</option><option value="30">30 ditë</option></select></label>
  <label>Data e fundit UTC (opsionale)<input type="date" name="endDate"><small>Bosh = ora e fundit e mbyllur. Data e zgjedhur përjashtohet (00:00 UTC).</small></label><label>Kapitali virtual (USDT)<input type="number" name="capital" min="10" max="100000" step=".01" value="100" required></label>
  <label>Notional virtual për pozicion (USDT)<input type="number" name="notional" min="1" step=".01" value="10" required></label>
  <label>Komision i supozuar për anë (%)<input type="number" name="feePct" min="0" max=".2" step=".001" value=".05" required></label>
  <label>Slippage i supozuar për anë (%)<input type="number" name="slippagePct" min="0" max="1" step=".001" value=".1" required></label>
- <button id="backtest-start" class="primary">Krahaso 6 strategjitë</button></form>
- <p class="muted">Kufij virtualë: 10% humbje ditore, 2% risk për pozicion, një pozicion njëherësh për strategji. V4 përdor filtra, SL/TP sipas volatilitetit, break-even dhe trailing stop eksperimental. Rezultatet e së kaluarës nuk garantojnë fitim.</p>
+ <p class="muted" id="batch-explain" hidden>Dy periudha të njëpasnjëshme për çdo çift dhe tri kosto slippage: 0.5×, 1× dhe 2×. Testi mund të marrë disa minuta. Çdo rast ka kapital virtual të pavarur.</p><button id="backtest-start" class="primary">Nis testimin</button></form>
+ <p class="muted">Kufij virtualë: 10% humbje ditore, 2% risk për pozicion, një pozicion njëherësh për strategji. V4 dhe V5 përdorin filtra, SL/TP sipas volatilitetit, break-even dhe trailing stop eksperimental. Rezultatet e së kaluarës nuk garantojnë fitim.</p>
  <p id="backtest-status" role="status">Në pritje të testit.</p></section>
  <section class="panel"><div class="panel-head"><h2>Rezultatet e krahasimit</h2><button id="backtest-refresh">Rifresko</button></div><div id="backtest-result" class="muted">Ende nuk ka rezultate.</div></section>
  </section>
  <section id="users" class="tab owner" hidden><section class="panel"><h2>Krijo abonent</h2><form id="user-form" class="form-grid"><label>Email<input required type="email" name="email"></label><label>Fjalëkalimi fillestar (min. 12)<input required minlength="12" type="password" name="password"></label><label>Paketa<select name="plan"><option>FREE</option><option>BASIC</option><option>PRO</option><option>ELITE</option></select></label><label>Ditë aktive<input type="number" min="1" max="366" name="days" value="30" required></label><button class="primary">Krijo abonimin</button></form></section><section class="panel"><h2>Abonentët</h2><div class="scroll"><table><thead><tr><th>Email</th><th>Paketa</th><th>Skadon</th><th>Statusi</th><th>Veprim</th></tr></thead><tbody id="user-rows"></tbody></table></div></section></section>
  <section id="plans" class="tab" hidden><div id="plan-list" class="plan-grid"></div><p class="muted">Asnjë paketë abonenti nuk ka akses në API private apo tregtim. Pagesat automatike nuk janë lidhur ende.</p></section>
- <footer>Scalping AI PRO · v0.4.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
+ <footer>Scalping AI PRO · v0.5.0 · Analizë eksperimentale; pa garanci fitimi.</footer>
  </main>
 </div>
 </body></html>
