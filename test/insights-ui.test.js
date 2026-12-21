@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const script=readFileSync(new URL('../public/insights.js',import.meta.url),'utf8');
+const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+test('chart UI uses existing controls, draws, zooms and selects candles using safe text rendering',async()=>{
+ const calls=[],elements=new Map(),listeners={};
+ const ctx=new Proxy({measureText:t=>({width:t.length*6})},{get:(o,k)=>o[k]??((...a)=>{if(k==='fillText')calls.push(a[0])})});
+ const node=id=>({id,hidden:false,textContent:'',value:'',className:'',children:[],replaceChildren(...x){this.children=x},append(...x){this.children.push(...x)},getBoundingClientRect:()=>({width:330,height:300,left:0}),getContext:()=>ctx,addEventListener:(event,fn)=>{listeners[id+':'+event]=fn}});
+ for(const m of html.matchAll(/\bid="([^"]+)"/g))elements.set(m[1],node(m[1]));
+ const g=id=>elements.get(id)||null;
+ g('chart-symbol').value='BTCUSDT';g('chart-interval').value='5m';g('chart-zoom').value='80';g('chart-pan').value='140';g('performance').hidden=true;
+ const now=Date.now(),candles=Array.from({length:219},(_,i)=>({t:now-(219-i)*300000,o:45800+i,h:45802+i,l:45798+i,c:45801+i,v:100}));
+ const result={symbol:'BTCUSDT',interval:'5m',fetchedAt:now,candles,technical:{trend:'UP',adx:30,atrPct:.1,volatility:'NORMAL',pattern:'Doji',bos:1,sweep:0,fvg:0,zones:[{kind:'HIGH',price:45900,low:45899,high:45901,touches:2}]},context:{status:'AVAILABLE',at:now},filter:{status:'NO_FRESH_SIGNAL',checks:[]}};
+ const window={};
+ const scope={document:{hidden:false,getElementById:g},window,devicePixelRatio:1,Date,URLSearchParams,me:{role:'OWNER'},fmt:v=>v==null?'—':String(v),date:v=>v?String(v):'—',el:(tag,text,cls)=>({tag,textContent:text,className:cls,children:[],append(...x){this.children.push(...x)}}),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),api:async url=>{assert.ok(url.startsWith('/api/owner/insights?'));return result},setInterval:()=>0,setTimeout:()=>0};
+ runInNewContext(script,scope);
+ window.loadInsightsTab('charts');await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(g('chart-status').textContent,'QIRINJ TË MBYLLUR');
+ assert.equal(g('chart-pan').value,candles.length);
+ assert.ok(calls.length>5);assert.match(g('chart-detail').textContent,/Vol 100/);
+ g('chart-zoom').value='40';g('chart-zoom').onchange();assert.equal(g('chart-pan').min,40);
+ listeners['candle-chart:pointerdown']({clientX:110});assert.match(g('chart-detail').textContent,/O /);
+ listeners['candle-chart:keydown']({key:'ArrowLeft',preventDefault(){}});
+ g('chart-pan').value=40;g('chart-pan').oninput();assert.match(g('chart-detail').textContent,/45839/);
+});
