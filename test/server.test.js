@@ -17,9 +17,16 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/dashboard')).status,401);
  assert.equal((await request('/api/owner/prices')).status,401);
  assert.equal((await request('/api/owner/backtest')).status,401);
+ assert.equal((await request('/api/owner/research')).status,401);
+ assert.equal((await request('/api/owner/research/export?date=2026-12-20')).status,401);
  const login=await request('/api/login','POST',{email:'owner@example.com',password:'local-test-password'});assert.equal(login.status,200);
  const owner=login.headers.get('set-cookie').split(';')[0],who=await(await request('/api/me','GET',null,owner)).json();assert.equal(who.role,'OWNER');
  assert.equal((await(await request('/api/owner/backtest','GET',null,owner)).json()).status,'IDLE');
+ const research=await(await request('/api/owner/research','GET',null,owner)).json();assert.equal(research.enabled,false);assert.equal(research.execution,false);
+ assert.equal((await request('/api/owner/research/report','GET',null,owner)).status,200);
+ assert.equal((await request('/api/owner/research','POST',{enabled:true},owner)).status,403);
+ assert.equal((await request('/api/owner/research','POST',{enabled:true},owner,who.csrf)).status,503);
+ assert.equal((await request('/api/owner/research/export?date=../state.json','GET',null,owner)).status,404);
  assert.equal((await request('/api/owner/backtest','POST',{},owner)).status,403);
  assert.equal((await request('/api/owner/backtest','POST',{days:1},owner,who.csrf)).status,400);
  assert.equal((await request('/api/owner/backtest','POST',{mode:'batch',symbols:'DOGEUSDT,DOGEUSDT'},owner,who.csrf)).status,400);
@@ -43,8 +50,8 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  const b=await request('/api/login','POST',{email:'basic@example.com',password:'subscriber-pass-123'});assert.equal(b.status,200);const subscriber=b.headers.get('set-cookie').split(';')[0];
  const sub=await(await request('/api/me','GET',null,subscriber)).json();assert.equal(sub.role,'SUBSCRIBER');assert.equal(sub.plan,'BASIC');
  assert.equal((await request('/api/owner/account','GET',null,subscriber)).status,403);
- for(const route of ['/api/owner/risk','/api/owner/risk-journal','/api/owner/prices','/api/owner/backtest'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
- for(const route of ['/api/owner/preview','/api/owner/auto-preview','/api/owner/backtest'])assert.equal((await request(route,'POST',{},subscriber,sub.csrf)).status,403);
+ for(const route of ['/api/owner/risk','/api/owner/risk-journal','/api/owner/prices','/api/owner/backtest','/api/owner/research','/api/owner/research/export?date=2026-12-20','/api/owner/research/report'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
+ for(const route of ['/api/owner/preview','/api/owner/auto-preview','/api/owner/backtest','/api/owner/research'])assert.equal((await request(route,'POST',{},subscriber,sub.csrf)).status,403);
  assert.equal((await request('/api/owner/settings','POST',{leverage:10,notional:10,dailyLossPct:10},subscriber,sub.csrf)).status,403);
  const sd=await(await request('/api/dashboard','GET',null,subscriber)).json();assert.equal(sd.settings,undefined);assert.equal(sd.archive,undefined);assert.equal(sd.news,null);assert.equal(sd.signals.length,15);assert.equal(sd.signals[0].futures,undefined);
  assert.equal((await request('/api/owner/user-status','POST',{email:'basic@example.com',active:false},owner,who.csrf)).status,200);
