@@ -1,6 +1,6 @@
 // Historical simulation only. No private API, account balance, or order endpoint.
 import {get} from './market.js';
-import {normalize,frame} from './analysis.js';
+import {normalize,frame,ema} from './analysis.js';
 import {setImmediate as yieldNow} from 'node:timers/promises';
 const M=60000,H=60*M,D=24*H,WARM=230*H;
 export const STRATEGIES=[
@@ -11,7 +11,9 @@ export const STRATEGIES=[
  {id:'retest_v4',name:'V4 · Breakout Retest',sl:1.5,tp:4,dynamic:true,hold:120},
  {id:'range_v4',name:'V4 · Range Reversal',sl:1.25,tp:3.5,dynamic:true,hold:90},
  {id:'pullback15_v5',name:'V5 · Pullback 15m',sl:1.6,tp:3.6,dynamic:true,hold:360,minRR:1.3},
- {id:'breakout1h_v5',name:'V5 · Breakout 1h',sl:1.5,tp:3.5,dynamic:true,hold:720,minRR:1.3}
+ {id:'breakout1h_v5',name:'V5 · Breakout 1h',sl:1.5,tp:3.5,dynamic:true,hold:720,minRR:1.3},
+ {id:'breakout1h4h_v6',name:'V6 · Breakout 1h + Trend 4h',sl:1.5,tp:3.5,dynamic:true,hold:720,minRR:1.3},
+ {id:'breakout4h_v6',name:'V6 · Breakout 4h',sl:1.4,tp:3.5,dynamic:true,hold:1440,minRR:1.3}
 ];
 export function validateBacktest(x={}){
  const symbol=String(x.symbol??'DOGEUSDT').trim().toUpperCase();
@@ -85,8 +87,34 @@ export function higherDirections(q,h,c15,c60,at,opts){
  if(at%H===0&&c60&&enough(h,3.5)&&h.bos===d&&h.volumeRatio>=1.3&&h.delta*d>0&&(c60.c-c60.o)*d>=.4*h.atr&&c60.h-c60.l<=3*h.atr)out.breakout1h_v5=d;
  return out;
 }
+// 4h frames have a shorter, explicit 56-bar warmup, independent of the 220-bar 1h frame.
+// Only complete UTC-aligned 4h candle buckets are used.
+export function fourHourCandles(rows){
+ if(!rows.length)return [];
+ const firstOpen=rows[0].t+1-M,offset=((4*H-firstOpen%(4*H))%(4*H))/M;
+ return aggregate(rows.slice(offset),240);
+}
+export function fourHourFrame(a){
+ if(a.length<56)return null;
+ const v=a.slice(-56),c=v.at(-1),closes=v.map(x=>x.c);
+ const e20=ema(closes,20),e50=ema(closes,50);
+ const atr=v.slice(-14).reduce((sum,x,i)=>{const prev=v[v.length-15+i].c;return sum+Math.max(x.h-x.l,Math.abs(x.h-prev),Math.abs(x.l-prev))},0)/14;
+ const past=v.slice(-21,-1),hi=Math.max(...past.map(x=>x.h)),lo=Math.min(...past.map(x=>x.l)),vol=past.reduce((sum,x)=>sum+x.v,0)/20;
+ const recent=v.slice(-20),total=recent.reduce((sum,x)=>sum+x.v,0);
+ const d=Math.sign(e20-e50),trend=d&&Math.sign(c.c-e50)===d&&Math.abs(e20-e50)>=.5*atr?d:0;
+ return {t:c.t,price:c.c,atr,trend,bos:c.c>hi?1:c.c<lo?-1:0,volumeRatio:vol>0?c.v/vol:null,delta:total>0?recent.reduce((sum,x)=>sum+2*x.buy-x.v,0)/total:null,candle:c};
+}
+export function regimeDirections(h,four,higher,at,opts){
+ const out={breakout1h4h_v6:0,breakout4h_v6:0};
+ if(!four||!four.trend||!h||four.t>=at)return out;
+ const d=four.trend,c=four.candle,cost=2*(opts.feePct+opts.slippagePct)/100;
+ // The 1h variant isolates the effect of adding a 4h trend filter to the unchanged V5 breakout.
+ if(higher.breakout1h_v5===d)out.breakout1h4h_v6=d;
+ if(at%(4*H)===0&&four.t+1===at&&four.bos===d&&four.volumeRatio>=1.3&&four.delta*d>0&&h.technical*d>0&&four.atr>0&&four.atr/four.price<=.05&&four.atr*3.5/four.price>=4*cost&&(c.c-c.o)*d>=.4*four.atr&&c.h-c.l<=3*four.atr)out.breakout4h_v6=d;
+ return out;
+}
 export async function prepareFrames(rows,start,end,progress=()=>{}){
- const grouped=[5,15,60].map(n=>aggregate(rows,n)),pointers=[0,0,0],memo=[null,null,null],features=[];
+ const grouped=[5,15,60].map(n=>aggregate(rows,n)),pointers=[0,0,0],memo=[null,null,null],features=[],fourBars=fourHourCandles(rows);let fourPointer=0,four=null;
  for(let k=0;k<grouped[0].length;k++){
   const c=grouped[0][k],at=c.t+1;
   if(at<=start||at>=end)continue;
@@ -96,22 +124,27 @@ export async function prepareFrames(rows,start,end,progress=()=>{}){
    if(p!==pointers[j]){pointers[j]=p;memo[j]=frame(a.slice(Math.max(0,p-220),p))}
   }
   if(memo.some(x=>!x))throw Error('Historiku i indikatorëve nuk mjafton');
-  features.push({k,at,c,frames:[...memo],c15:grouped[1][pointers[1]-1],c60:grouped[2][pointers[2]-1]});
+  let p4=fourPointer;
+  while(p4<fourBars.length&&fourBars[p4].t<at)p4++;
+  if(p4!==fourPointer){fourPointer=p4;four=fourHourFrame(fourBars.slice(Math.max(0,p4-56),p4))}
+  if(!four)throw Error('Historiku 4h nuk mjafton');
+  features.push({k,at,c,frames:[...memo],c15:grouped[1][pointers[1]-1],c60:grouped[2][pointers[2]-1],four});
   if(k%100===0){progress(at);await yieldNow()}
  }
  return features;
 }
 export async function signalsFromFrames(features,opts){
  const out=new Map();let breakout=null;
- for(const {k,at,c,frames,c15,c60} of features){
+ for(const {k,at,c,frames,c15,c60,four} of features){
   const [a,q,h]=frames;
   if(breakout&&(k-breakout.k>3||(a.price-breakout.level)*breakout.side < -a.atr))breakout=null;
   const variants=variantDirections(...frames,c,breakout,opts);
   const higher=higherDirections(q,h,c15,c60,at,opts);
-  const sides={...Object.fromEntries(STRATEGIES.filter(s=>!s.dynamic).map(s=>[s.id,direction(s.id,...frames)])),...variants,...higher};
+  const extra=regimeDirections(h,four,higher,at,opts);
+  const sides={...Object.fromEntries(STRATEGIES.filter(s=>!s.dynamic).map(s=>[s.id,direction(s.id,...frames)])),...variants,...higher,...extra};
   if(variants.retest_v4)breakout=null;
   if(a.bos&&a.volumeRatio>=1.3&&a.delta*a.bos>0)breakout={side:a.bos,level:a.bos>0?a.high:a.low,k};
-  if(Object.values(sides).some(Boolean))out.set(at,{atr:a.atr,sides,signalPrice:a.price,byStrategy:{pullback15_v5:{atr:q.atr,signalPrice:q.price},breakout1h_v5:{atr:h.atr,signalPrice:h.price}}});
+  if(Object.values(sides).some(Boolean))out.set(at,{atr:a.atr,sides,signalPrice:a.price,byStrategy:{pullback15_v5:{atr:q.atr,signalPrice:q.price},breakout1h_v5:{atr:h.atr,signalPrice:h.price},breakout1h4h_v6:{atr:h.atr,signalPrice:h.price},breakout4h_v6:{atr:four?.atr,signalPrice:four?.price}}});
   if(k%500===0)await yieldNow();
  }
  return out;
@@ -230,8 +263,14 @@ async function downloadHistory(opts,start,end,fetcher,progress){
   if(page.length!==length||page.some((x,k)=>x.t!==at+(k+1)*M-1))throw Error('Historiku ka boshllëqe ose kontrata është shumë e re; testi u anulua');
   rows.push(...page);at+=length*M;progress('Qirinjtë historikë',Math.round(60*rows.length/total));
  }
- const fr=await fetcher('/fapi/v1/fundingRate',{symbol:opts.symbol,startTime:start-D,endTime:end-1,limit:1000});
- if(!Array.isArray(fr)||!fr.length||fr.length>=1000)throw Error('Historiku funding nuk u verifikua');
+ const fr=[];let cursor=start-D;
+ for(let page=0;page<6&&cursor<end;page++){
+  const list=await fetcher('/fapi/v1/fundingRate',{symbol:opts.symbol,startTime:cursor,endTime:end-1,limit:1000});
+  if(!Array.isArray(list)||list.length>1000||list.some((x,i)=>!Number.isSafeInteger(+x.fundingTime)||+x.fundingTime<cursor||+x.fundingTime>=end||(i>0&&+x.fundingTime<=+list[i-1].fundingTime)))throw Error('Historiku funding nuk u verifikua');
+  fr.push(...list);
+  if(list.length<1000){cursor=end;break}cursor=+list.at(-1).fundingTime+1;
+ }
+ if(!fr.length||cursor<end)throw Error('Historiku funding nuk u verifikua');
  const funding=fr.map(x=>({time:+x.fundingTime,rate:+x.fundingRate,mark:+x.markPrice})).sort((a,b)=>a.time-b.time);
  if(funding.some((x,i)=>!Number.isFinite(x.time)||!Number.isFinite(x.rate)||!(x.mark>0)||!Number.isFinite(x.mark)||(i>0&&(x.time<=funding[i-1].time||x.time-funding[i-1].time>25*H)))||funding[0].time>start||end-funding.at(-1).time>25*H)throw Error('Funding historik i paplotë; testi u anulua');
  return {rows,funding,rules};
@@ -255,28 +294,30 @@ export async function runBacktest(input,{fetcher=get,progress=()=>{},now=Date.no
  const history=await downloadHistory(opts,start,end,fetcher,progress);
  const {split,results}=await evaluateHistory({history,start,end,opts,progress});
  const {rules,funding}=history;
- return {version:'historical-v3',source:'Binance USD-M Futures',symbol:opts.symbol,start,end,split,options:opts,leverage:1,candles:(end-start)/M,warmupCandles:WARM/M,fundingEvents:funding.filter(f=>f.time>=start).length,rules,results,executionEnabled:false,
- limitations:['Vetëm qirinj të mbyllur OHLCV, volum taker dhe funding historik. Nuk përfshin historik order book, lajme, OI, mark-price candles ose likuidime.','Ekzekutim virtual në hapjen e minutës pas sinjalit; SL/TP bazuar në çmim kontrate. Kur të dy preken në një minutë, SL ka përparësi.','Komision dhe slippage i supozuar në çdo anë; funding sipas historikut. Filtrat aktualë të kontratës përdoren si përafrim për historikun.','Kapital virtual, x1, maksimumi 1 pozicion për strategji; kontroll paraprak i humbjes ditore 10% dhe i riskut për pozicion 2%, jo kufij të garantuar.','Origjinalet mbyllen pas 60 minutash; variantet V4 pas 90/120 minutash, V5 pas 360/720 minutash ose në fund të periudhës. Stop-i dinamik lëviz vetëm pas mbylljes së minutës dhe zbatohet në minutën pasuese. Mostra 70%/30% me kapital të rifilluar; ndarja nuk provon pavarësi nëse datat janë testuar më parë. Drawdown vlerësohet duke përdorur ekstremet e minutës.','Strategjitë V4 dhe V5 janë hipoteza eksperimentale me parametra të fiksuar; ndarja e kostove për tregtimet e realizuara nuk është simulim pa kosto. Break-even nuk garanton dalje pa humbje kur ka gap ose funding të mëvonshëm.','Strategjitë historike janë versione të testueshme, jo kopje e plotë e skanerit LIVE. Rezultatet nuk garantojnë fitim.']};
+ return {version:'historical-v4',source:'Binance USD-M Futures',symbol:opts.symbol,start,end,split,options:opts,leverage:1,candles:(end-start)/M,warmupCandles:WARM/M,fundingEvents:funding.filter(f=>f.time>=start).length,rules,results,executionEnabled:false,
+ limitations:['Vetëm qirinj të mbyllur OHLCV, volum taker dhe funding historik. Nuk përfshin historik order book, lajme, OI, mark-price candles ose likuidime.','Ekzekutim virtual në hapjen e minutës pas sinjalit; SL/TP bazuar në çmim kontrate. Kur të dy preken në një minutë, SL ka përparësi.','Komision dhe slippage i supozuar në çdo anë; funding sipas historikut. Filtrat aktualë të kontratës përdoren si përafrim për historikun.','Kapital virtual, x1, maksimumi 1 pozicion për strategji; kontroll paraprak i humbjes ditore 10% dhe i riskut për pozicion 2%, jo kufij të garantuar.','Origjinalet mbyllen pas 60 minutash; variantet V4 pas 90/120 minutash, V5 pas 360/720 minutash, V6 pas 720/1440 minutash ose në fund të periudhës. Stop-i dinamik lëviz vetëm pas mbylljes së minutës dhe zbatohet në minutën pasuese. Mostra 70%/30% me kapital të rifilluar; ndarja nuk provon pavarësi nëse datat janë testuar më parë. Drawdown vlerësohet duke përdorur ekstremet e minutës.','Strategjitë V4, V5 dhe V6 janë hipoteza eksperimentale me parametra të fiksuar; ndarja e kostove për tregtimet e realizuara nuk është simulim pa kosto. Break-even nuk garanton dalje pa humbje kur ka gap ose funding të mëvonshëm.','Strategjitë historike janë versione të testueshme, jo kopje e plotë e skanerit LIVE. Rezultatet nuk garantojnë fitim.']};
 }
 
-// A bounded batch: two adjacent non-overlapping periods, one or two pairs, and three cost scenarios.
+// A bounded batch: two or four adjacent non-overlapping periods, one or two pairs, and three cost scenarios.
 // Each simulation starts with independent virtual capital. No automatic trading selection.
 export function validateBatch(x={}){
  const raw=String(x.symbols??'DOGEUSDT,XRPUSDT').split(',').map(x=>x.trim().toUpperCase());
  if(raw.length<1||raw.length>2||new Set(raw).size!==raw.length||raw.some(s=>!/^[A-Z0-9]{2,24}USDT$/.test(s)))throw Error('Shkruaj një ose dy çifte USDT të ndryshme, ndarë me presje');
  const common=validateBacktest({...x,symbol:raw[0]});
  if(common.slippagePct<=0||common.slippagePct>.5)throw Error('Për testin në grup, slippage bazë duhet të jetë mbi 0 deri në 0.5%');
- return {...common,mode:'batch',symbols:raw.join(','),windows:2};
+ const windows=Number(x.windows??2);if(![2,4].includes(windows))throw Error('Zgjidh 2 ose 4 periudha');
+ return {...common,mode:'batch',symbols:raw.join(','),windows};
 }
 const compactStats=x=>({count:x.count,wins:x.wins,net:x.net,profitFactor:x.profitFactor,maxDrawdown:x.maxDrawdown,fees:x.fees,funding:x.funding,slippage:x.diagnostics.slippage,gross:x.diagnostics.grossBeforeCosts,blocked:x.blocked});
-export function summarizeBatch(cases){
+export function summarizeBatch(cases,capital=100){
  if(!Array.isArray(cases)||!cases.length)throw Error('Nuk ka raste të përfunduara');
  const scenarioNames=['low','base','stress'];
  return STRATEGIES.map(s=>{
   const measures=Object.fromEntries(scenarioNames.map(key=>{
    const items=cases.map(c=>c.scenarios.find(x=>x.key===key)?.results.find(r=>r.id===s.id));
    if(items.some(x=>!x))throw Error('Rezultatet e grupit nuk janë të plota');
-   return [key,{cases:items.length,net:items.reduce((n,x)=>n+x.all.net,0),count:items.reduce((n,x)=>n+x.all.count,0),positiveCases:items.filter(x=>x.all.net>0).length,holdoutNet:items.reduce((n,x)=>n+x.holdout.net,0),positiveHoldouts:items.filter(x=>x.holdout.net>0).length,worstDrawdown:Math.max(0,...items.map(x=>x.all.maxDrawdown)),minTrades:Math.min(...items.map(x=>x.all.count))}]
+   const net=items.reduce((n,x)=>n+x.all.net,0),count=items.reduce((n,x)=>n+x.all.count,0);
+   return [key,{cases:items.length,net,count,meanReturnPct:100*net/(capital*items.length),worstNet:Math.min(...items.map(x=>x.all.net)),positiveCases:items.filter(x=>x.all.net>0).length,holdoutNet:items.reduce((n,x)=>n+x.holdout.net,0),positiveHoldouts:items.filter(x=>x.holdout.net>0).length,worstDrawdown:Math.max(0,...items.map(x=>x.all.maxDrawdown)),minTrades:Math.min(...items.map(x=>x.all.count))}]
   }));
   const a=measures.base,b=measures.stress;
   // This is a deliberately stringent research screen, not a profitability guarantee.
@@ -286,22 +327,22 @@ export function summarizeBatch(cases){
  });
 }
 export async function runBatch(input,{fetcher=get,progress=()=>{},now=Date.now()}={}){
- const opts=validateBatch(input),{end}=timeBounds(opts,now),symbols=opts.symbols.split(','),totalCases=symbols.length*2,cases=[];
+ const opts=validateBatch(input),{end}=timeBounds(opts,now),symbols=opts.symbols.split(','),totalCases=symbols.length*opts.windows,cases=[];
  const scenarios=[{key:'low',name:'I ulët',slippagePct:opts.slippagePct*.5},{key:'base',name:'Bazë',slippagePct:opts.slippagePct},{key:'stress',name:'Stres',slippagePct:opts.slippagePct*2}];
  // One download per symbol covers both windows and their warmup; reuse frames across cost scenarios.
  for(let si=0;si<symbols.length;si++){
-  const symbol=symbols[si],common={...opts,symbol},firstStart=end-2*opts.days*D;
+  const symbol=symbols[si],common={...opts,symbol},firstStart=end-opts.windows*opts.days*D;
   const report=(stage,fraction)=>progress(symbol+' · '+stage,Math.min(99,Math.floor((si+fraction)*100/symbols.length)));
   const history=await downloadHistory(common,firstStart,end,fetcher,(stage,p)=>report(stage,.45*p/60));
-  for(let wi=0;wi<2;wi++){
+  for(let wi=0;wi<opts.windows;wi++){
    const start=firstStart+wi*opts.days*D,stop=start+opts.days*D;
-   const offset=.45+wi*.275;
-   report('Periudha '+(wi+1)+'/2 · indikatorët',offset);
-   const features=await prepareFrames(history.rows,start,stop,at=>report('Periudha '+(wi+1)+'/2 · indikatorët',offset+.08*(at-start)/(stop-start)));
+   const span=.55/opts.windows,offset=.45+wi*span;
+   report('Periudha '+(wi+1)+'/'+opts.windows+' · indikatorët',offset);
+   const features=await prepareFrames(history.rows,start,stop,at=>report('Periudha '+(wi+1)+'/'+opts.windows+' · indikatorët',offset+span*.3*(at-start)/(stop-start)));
    const output=[];
    for(let ci=0;ci<scenarios.length;ci++){
     const sc=scenarios[ci];
-    report('Periudha '+(wi+1)+'/2 · '+sc.name,offset+.08+ci*.065);
+    report('Periudha '+(wi+1)+'/'+opts.windows+' · '+sc.name,offset+span*(.3+ci*.22));
     const {split,results}=await evaluateHistory({history,start,end:stop,opts:{...common,slippagePct:sc.slippagePct},features,compact:true});
     output.push({...sc,split,results:results.map(x=>({id:x.id,name:x.name,all:compactStats(x.all),holdout:compactStats(x.holdout)}))});
    }
@@ -310,9 +351,9 @@ export async function runBatch(input,{fetcher=get,progress=()=>{},now=Date.now()
  }
  if(cases.length!==totalCases)throw Error('Testi në grup nuk u përfundua');
  progress('Përmbledhja',100);
- return {version:'batch-v1',source:'Binance USD-M Futures',options:opts,start:end-2*opts.days*D,end,scenarios,cases,summary:summarizeBatch(cases),executionEnabled:false,limitations:[
-  'Çdo çift, periudhë, strategji dhe skenar fillon me kapital virtual të veçantë. PNL e mbledhur nuk është kthim i një portofoli të vetëm.',
-  'Dy periudha pa mbivendosje. 30% fundore e secilës periudhë ritestohet më vete; nuk është provë e pavarur për data të shqyrtuara më parë.',
+ return {version:'batch-v2',source:'Binance USD-M Futures',options:opts,start:end-opts.windows*opts.days*D,end,scenarios,cases,summary:summarizeBatch(cases,opts.capital),executionEnabled:false,limitations:[
+  'Çdo çift, periudhë, strategji dhe skenar fillon me kapital virtual të veçantë. PNL e mbledhur nuk është kthim i një portofoli të vetëm. Kthimi mesatar normalizohet ndaj kapitalit të secilit rast.',
+  '2 ose 4 periudha pa mbivendosje. 30% fundore e secilës periudhë ritestohet më vete; nuk është provë e pavarur për data të shqyrtuara më parë.',
   'Slippage i ulët = 0.5×, bazë = 1×, stres = 2×. Komisioni i njëjtë. Kostot ndikojnë edhe në hyrje, jo vetëm në PNL.',
   'Filtri eksperimental kërkon ≥50 tregtime në skenarin bazë, ≥10 në çdo rast bazë dhe stres, PNL pozitive në çdo rast dhe në çdo segment 30% bazë/stres. Kalimi vetëm sugjeron më shumë testim; nuk aktivizon tregtim.',
   'Vetëm OHLCV të mbyllur, taker volume, funding historik dhe filtra aktualë të kontratës. Pa order book, fill real, OI, likuidime, lajme ose mark-price candles. SL/TP brenda minutës përdor SL si përparësi; stop i ri aktiv vetëm minutën pasuese.'
