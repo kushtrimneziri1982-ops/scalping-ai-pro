@@ -3,6 +3,7 @@ import {get} from './market.js';
 import {normalize,ema} from './analysis.js';
 import {adx} from './insights.js';
 import {fundingNet,MODEL} from './research.js';
+import {V11_VARIANTS,simulateV11} from './strategy11.js';
 import {setTimeout as sleep,setImmediate as yieldNow} from 'node:timers/promises';
 const M=60000,D=1440*M,HORIZON=MODEL.horizon;
 const SYMBOLS=['BTCUSDT','ETHUSDT'];
@@ -15,7 +16,8 @@ export const VARIANTS=Object.freeze([
  {id:'dynamic',name:'V10 · SL dinamik ATR',dynamic:true},
  {id:'dedup',name:'V10 · Pa mbivendosje',dedup:true},
  {id:'reversal',name:'V10 · Dalje nga kthimi',reversal:true},
- {id:'combined',name:'V10 · Kombinuar',timing:true,confirm:true,dynamic:true,dedup:true,reversal:true}
+ {id:'combined',name:'V10 · Kombinuar',timing:true,confirm:true,dynamic:true,dedup:true,reversal:true},
+ ...V11_VARIANTS
 ]);
 export const COSTS=Object.freeze([{id:'low',name:'Slippage i ulët',slip:.0005},{id:'base',name:'Bazë',slip:.001},{id:'stress',name:'Stres',slip:.002}]);
 const sideOf=o=>o.side==='LONG'?1:-1;
@@ -177,7 +179,7 @@ export async function comparePrepared(prepared,boundary,cancelled=()=>false){
     if(variant.dedup&&(occupancy.get(o.symbol)||0)>o.entryAt)r={status:'FILTERED',reason:'DUPLICATE_WINDOW'};
     else if(!bars||!features)r={status:'DATA_GAP',reason:'CANDLES_UNVERIFIED'};
     else {
-     r=simulate(o,bars,features,variant,cost.slip,funding);
+     r=variant.v11?simulateV11(o,bars,features,variant,cost.slip,funding):simulate(o,bars,features,variant,cost.slip,funding);
      if(variant.dedup&&r.status==='CLOSED')occupancy.set(o.symbol,Math.max(r.closedAt+1,o.entryAt+15*M));
     }
     // An unknown earlier outcome cannot be assumed to leave capacity available.
@@ -222,5 +224,5 @@ export async function runReplay(rows,input,{fetcher=get,clock=Date.now,progress=
  }
  check();progress({completed:selected.length,total:selected.length});
  const result=await comparePrepared(prepared,boundary,cancelled);
- return {version:'0.10.0',model:MODEL,options:opts,createdAt:now,firstAt:selected[0]?.entryAt??null,lastAt:selected.at(-1)?.entryAt??null,boundary,candidates:selection.candidates,selected:selected.length,invalid:selection.invalid,immature:selection.immature,truncated:selection.truncated,prepared:prepared.filter(x=>x.features).length,...result,features:prepared.map(x=>({id:x.o.id,symbol:x.o.symbol,side:x.o.side,at:x.o.entryAt,...x.features})),execution:false};
+ return {version:'0.11.0',model:MODEL,options:opts,createdAt:now,firstAt:selected[0]?.entryAt??null,lastAt:selected.at(-1)?.entryAt??null,boundary,candidates:selection.candidates,selected:selected.length,invalid:selection.invalid,immature:selection.immature,truncated:selection.truncated,prepared:prepared.filter(x=>x.features).length,...result,features:prepared.map(x=>({id:x.o.id,symbol:x.o.symbol,side:x.o.side,at:x.o.entryAt,...x.features})),execution:false};
 }
