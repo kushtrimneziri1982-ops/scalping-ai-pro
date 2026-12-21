@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
 const fmt=(v,max=6)=>v===null||v===undefined||!Number.isFinite(Number(v))?'—':Number(v).toLocaleString('en-US',{maximumFractionDigits:max});
 const date=v=>v?new Date(v).toLocaleString('sq-AL'):'—';
-let me,data,timer,priceTimer,settingLoaded=false,priceRequestBusy=false,backtestTimer,backtestBusy=false,backtestRendered=null;
+let me,data,timer,priceTimer,settingLoaded=false,priceRequestBusy=false,backtestTimer,backtestBusy=false,backtestRendered=null,researchBusy=false,researchTimer;
 async function api(url,method='GET',body,timeoutMs){
  const r=await fetch(url,{method,headers:{'Content-Type':'application/json',...(me?{'X-CSRF-Token':me.csrf}:{})},...(body?{body:JSON.stringify(body)}:{}),...(timeoutMs?{signal:AbortSignal.timeout(timeoutMs)}:{})});
  const x=await r.json();if(!r.ok)throw Error(x.error||'Kërkesa dështoi');return x
@@ -13,6 +13,7 @@ function tab(id){
  document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('selected',x.dataset.tab===id));
  $('page-title').textContent=document.querySelector('nav button[data-tab="'+id+'"]')?.textContent||'Përmbledhje';
  if(id==='users'&&me.role==='OWNER')loadUsers().catch(e=>notify(e.message));
+ if(id==='research'&&me.role==='OWNER')loadResearch();
  if(id==='backtest'&&me.role==='OWNER')loadBacktest().catch(e=>notify(e.message));
  if(id==='settings'&&me.role==='OWNER')loadJournal().catch(e=>notify(e.message));
 }
@@ -32,7 +33,7 @@ function signalCard(s){
  return card
 }
 function putSignals(id,list){const p=$(id);p.replaceChildren();if(!list.length)p.append(el('p','Nuk ka sinjale të vlefshme për momentin.','muted'));for(const s of list)p.append(signalCard(s))}
-const engineData=[['Multi-timeframe','1m · 3m · 5m · 15m · 1h'],['Teknike','EMA, RSI, MACD, ATR, VWAP'],['Qirinjtë','Engulfing, Doji, Pin Bar, Inside Bar'],['Smart Money','BOS, sweep, FVG — heuristika'],['Futures & order flow','Funding, OI, spread, delta, imbalance'],['Lajmet makro','Federal Reserve RSS, vetëm informim'],['On-chain / ML','Në plan, jo aktiv'],['Risk Engine','Kontrolli manual dhe automatik · preview'],['Backtest','10 strategji historike · vetëm virtual'],['Ekzekutimi LIVE','Jo aktiv']];
+const engineData=[['Multi-timeframe','1m · 3m · 5m · 15m · 1h'],['Teknike','EMA, RSI, MACD, ATR, VWAP'],['Qirinjtë','Engulfing, Doji, Pin Bar, Inside Bar'],['Smart Money','BOS, sweep, FVG — heuristika'],['Futures & order flow','Funding, OI, spread, delta, imbalance'],['Lajmet makro','Federal Reserve RSS, vetëm informim'],['On-chain / ML','Në plan, jo aktiv'],['Risk Engine','Kontrolli manual dhe automatik · preview'],['Backtest','10 strategji historike · vetëm virtual'],['Laboratori LIVE','BTC/ETH · matje prospektive, pa urdhra'],['Ekzekutimi LIVE','Jo aktiv']];
 function renderEngines(){$('engines').replaceChildren(...engineData.map(([name,status])=>{const x=el('div',name,'engine');x.append(el('small',status));return x}))}
 function renderPlans(plans){
  const features={FREE:['3 sinjale/ditë, me 15 min vonesë','Nivelet Entry, SL, TP'],BASIC:['15 sinjale/ditë','Score, strukturë dhe timeframe'],PRO:['Pa limit ditor','Detaje Futures, order flow dhe lajme'],ELITE:['Pa limit ditor','Të gjitha detajet aktuale; on-chain/ML në plan']};
@@ -101,6 +102,52 @@ async function checkRisk(){
  catch(e){$('risk-summary').textContent=e.message}finally{b.disabled=false}
 }
 async function loadJournal(){const x=await api('/api/owner/risk-journal');renderAuto(x.autoPreview);const p=$('risk-journal');p.replaceChildren();if(!x.events.length)p.append(el('p','Nuk ka kontrolle të regjistruara ende.','muted'));else for(const event of x.events)p.append(previewCard(event))}
+function renderResearch(r){
+ const b=$('research-badge'),t=$('research-toggle');
+ b.textContent=r.enabled?'MBLEDHJA ON':'MBLEDHJA OFF';b.classList.toggle('live',r.enabled);b.classList.toggle('warn',!r.enabled);
+ t.textContent=r.enabled?'Ndalo mbledhjen':'Aktivizo mbledhjen';t.dataset.enabled=String(r.enabled);t.disabled=Boolean(r.storageError)||!r.external;
+ $('research-status').textContent=(r.storageError||r.lastError||(!r.external?'Burimet e jashtme të çaktivizuara.':r.enabled?'Mbledhja vazhdon në server edhe kur faqja mbyllet.':'Mbledhja është ndalur.'))+' · Nisur: '+date(r.enabledAt)+' · Cikli i fundit: '+date(r.lastAttempt)+' · Matje të shkruara: '+r.sampleCount;
+ const markets=$('research-markets');markets.replaceChildren();
+ for(const m of r.latest){
+  const c=el('article',undefined,'signal'),s=m.data;
+  c.append(el('h3',m.symbol+' · '+m.status),el('p','Matja: '+date(m.at),'muted'));
+  if(s){const k=s.book,l=s.liquidations,f=s.flow;
+   c.append(statsGrid([['Bid / Ask',k?fmt(k.bid,8)+' / '+fmt(k.ask,8):'—'],['Spread %',fmt(k?.spreadPct,4)],['Likuiditet Bid (USDT)',fmt(k?.bidUSDT,0)],['Likuiditet Ask (USDT)',fmt(k?.askUSDT,0)],['Imbalance',fmt(k?.imbalance,3)],['Open Interest (monedhë)',fmt(s.openInterest,3)],['Ndryshim OI nga matja e kaluar %',fmt(s.oiChangePct,4)],['Funding %',fmt(s.funding===null?null:s.funding*100,5)],['Mark Price',fmt(s.markPrice,8)],['Index Price',fmt(s.indexPrice,8)],['Funding i radhës',date(s.nextFundingTime)],['CVD 60m (monedhë)',fmt(f?.delta,3)],['Taker buy %',fmt(f?.buyPct,2)],['Korrelacion BTC/ETH',fmt(s.correlation?.value,3)],['Likuidime LONG të marra (60s)',fmt(l?.longUSDT,2)],['Likuidime SHORT të marra (60s)',fmt(l?.shortUSDT,2)],['Ngjarje likuidimi (mostër)',fmt(l?.count,0)]]),el('p','Burimi i likuidimeve: '+(l?.status==='SAMPLED'?'Mostër e lidhur · 60s':'Nuk ka mbulim të verifikuar'),'muted'));
+  }else c.append(el('p','Nuk ka matje të freskëta.','muted'));
+  markets.append(c);
+ }
+ const s=r.summary;
+ $('research-summary').replaceChildren(statsGrid([['Sinjale të regjistruara',String(s.total)],['Të vlerësuara',String(s.closed)],['Në pritje',String(s.pending)],['Të përjashtuara',String(s.excluded)],['PNL virtual neto (USDT)',fmt(s.net,4)],['Fitore %',fmt(s.winRate,1)],['Profit factor',fmt(s.profitFactor,2)]]));
+ const obs=$('research-observations');obs.replaceChildren();
+ if(!r.observations.length)obs.append(el('p','Ende nuk ka sinjale të reja të regjistruara. WAIT nuk numërohet si tregtim.','muted'));
+ else obs.append(resultTable(['Koha e regjistrimit','Çifti','Drejtimi','Score','Statusi','Dalja','PNL neto'],r.observations.map(o=>[date(o.observedAt),o.symbol,o.side,fmt(o.score,0),o.status,o.reason||'—',fmt(o.net,4)])));
+ const n=$('research-news');n.replaceChildren();
+ for(const source of ['Federal Reserve','BLS']){const st=r.newsStatus[source];n.append(el('p',source+': '+(st?.status||'Në pritje')+' · '+date(st?.checkedAt),'muted'));if(st?.details)n.append(el('p',Object.entries(st.details).map(([k,v])=>k+': '+v).join(' · '),'muted'))}
+ for(const h of r.headlines){const a=el('article',undefined,'news-item'),title=el(h.link?'a':'span',h.title);if(h.link){title.href=h.link;title.target='_blank';title.rel='noopener noreferrer'}a.append(title,el('small',h.source+' · Publikuar '+date(h.publishedAt)+' · Parë '+date(h.observedAt)));n.append(a)}
+}
+async function loadResearch(){
+ if(me?.role!=='OWNER'||researchBusy||!$('research'))return;researchBusy=true;
+ try{renderResearch(await api('/api/owner/research','GET',undefined,8000))}
+ catch(e){$('research-status').textContent='Lidhja me laboratorin dështoi; kontrollo versionin e serverit dhe rifresko.'}
+ finally{researchBusy=false}
+}
+if($('research-toggle'))$('research-toggle').onclick=async()=>{
+ if(researchBusy)return;researchBusy=true;const b=$('research-toggle');b.disabled=true;
+ try{renderResearch(await api('/api/owner/research','POST',{enabled:b.dataset.enabled!=='true'},10000))}
+ catch(e){$('research-status').textContent=e.message;b.disabled=false}finally{researchBusy=false}
+};
+if($('research-refresh'))$('research-refresh').onclick=loadResearch;
+if($('research-export'))$('research-export').elements.date.value=new Date().toISOString().slice(0,10);
+if($('research-report'))$('research-report').onclick=()=>downloadResearch('/api/owner/research/report','research-signals.json');
+if($('research-export'))$('research-export').onsubmit=e=>{
+ e.preventDefault();const date=e.target.elements.date.value;downloadResearch('/api/owner/research/export?date='+encodeURIComponent(date),'research-'+date+'.ndjson');
+};
+async function downloadResearch(endpoint,filename){
+ const p=$('research-export-status');
+ try{const r=await fetch(endpoint);if(!r.ok)throw Error((await r.json()).error||'Arkivi mungon');
+ const url=URL.createObjectURL(await r.blob()),a=el('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);p.textContent='Arkivi u përgatit.'}
+ catch(e){p.textContent=e.message}
+}
 function backtestStats(title,r){
  const d=el('div'),metrics=[['Tregtime',String(r.count)],['Fitore %',fmt(r.winRate,1)],['PNL neto USDT',fmt(r.net,4)],['Kthim %',fmt(r.returnPct,3)],['Profit factor',fmt(r.profitFactor,2)],['Drawdown maksimal %',fmt(r.maxDrawdown,3)],['Komisione USDT',fmt(r.fees,4)],['Funding neto USDT',fmt(r.funding,4)],['Bllokuar: kufiri i kontratës',String(r.blocked.minContract)],['Bllokuar: risk / kapital / ditor',String(r.blocked.risk+r.blocked.capital+r.blocked.daily)]];
  if(r.diagnostics){const x=r.diagnostics;metrics.push(['PNL bruto para kostove',fmt(x.grossBeforeCosts,4)],['Slippage USDT',fmt(x.slippage,4)],['PNL mesatar / tregtim',fmt(x.meanNet,5)],['Fitimi mesatar',fmt(x.winMean,5)],['Humbja mesatare',fmt(x.lossMean,5)],['Bllokuar: hendeku në hyrje',String(r.blocked.gap||0)])}
@@ -180,10 +227,10 @@ async function start(){
  me=await api('/api/me');$('login').hidden=true;$('app').hidden=false;
  document.querySelectorAll('.owner').forEach(x=>{if(me.role!=='OWNER')x.remove()});
  $('identity').textContent=me.email+' · '+(me.role==='OWNER'?'OWNER':me.plan);renderPlans(me.plans);
- if(me.role==='OWNER'){renderEngines();checkAccount();refreshQuotes();priceTimer=setInterval(refreshQuotes,3000);restoreBacktestForm();backtestTimer=setInterval(()=>{if(!$("backtest").hidden&&!document.hidden)loadBacktest()},3000)}tab('overview');await refresh();timer=setInterval(()=>{refresh();if(me.role==='OWNER'&&!$('settings').hidden)loadJournal().catch(()=>{})},30000);
+ if(me.role==='OWNER'){renderEngines();checkAccount();refreshQuotes();priceTimer=setInterval(refreshQuotes,3000);restoreBacktestForm();researchTimer=setInterval(()=>{if($('research')&&!$('research').hidden&&!document.hidden)loadResearch()},15000);backtestTimer=setInterval(()=>{if(!$("backtest").hidden&&!document.hidden)loadBacktest()},3000)}tab('overview');await refresh();timer=setInterval(()=>{refresh();if(me.role==='OWNER'&&!$('settings').hidden)loadJournal().catch(()=>{})},30000);
 }
 $('login-form').onsubmit=async e=>{e.preventDefault();try{await api('/api/login','POST',Object.fromEntries(new FormData(e.target)));await start()}catch(err){$('login-error').textContent=err.message}};
-$('logout').onclick=async()=>{try{await api('/api/logout','POST');clearInterval(timer);clearInterval(priceTimer);clearInterval(backtestTimer);location.reload()}catch(e){notify(e.message)}};
+$('logout').onclick=async()=>{try{await api('/api/logout','POST');clearInterval(timer);clearInterval(priceTimer);clearInterval(backtestTimer);clearInterval(researchTimer);location.reload()}catch(e){notify(e.message)}};
 document.querySelectorAll('nav button').forEach(x=>x.onclick=()=>tab(x.dataset.tab));document.querySelectorAll('[data-go]').forEach(x=>x.onclick=()=>tab(x.dataset.go));$('filter').onchange=filter;
 $('settings-form').onsubmit=async e=>{e.preventDefault();try{const saved=await api('/api/owner/settings','POST',Object.fromEntries(new FormData(e.target)));renderAuto(saved.autoPreview);notify('Konfigurimi u ruajt; auto-preview u ndal për rikonfirmim.')}catch(err){notify(err.message)}};
 $('user-form').onsubmit=async e=>{e.preventDefault();try{await api('/api/owner/users','POST',Object.fromEntries(new FormData(e.target)));e.target.reset();await loadUsers();notify('Abonimi u krijua.')}catch(err){notify(err.message)}};
