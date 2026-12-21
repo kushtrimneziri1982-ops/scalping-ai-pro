@@ -434,3 +434,44 @@ https://developers.binance.com/docs/derivatives/usds-margined-futures/general-in
 https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Order
 https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Algo-Order
 https://developers.binance.com/docs/derivatives/usds-margined-futures/trade/rest-api/New-Order-Test
+
+## V0.14.0 — diagnostikë dhe rikuperim Binance Demo
+
+V0.14 ruan funksionet V0.13 dhe nuk ndryshon Laboratorin LIVE, V11, V12
+ose strategjitë. Nuk ndryshon DATA_DIR dhe nuk migron arkivin demo13.json.
+Nuk ka endpoint të ekzekutimit me para reale.
+
+- Zgjidh BTCUSDT ose ETHUSDT dhe nominalin virtual, pastaj shtyp
+  **Diagnostiko çiftin (vetëm lexim)**. Nuk kërkon SL/TP, nuk ndryshon
+  leverage dhe nuk dërgon test urdhri apo urdhër. Tregon kuotën e marrë
+  nga Demo, leverage të raportuar nga Binance, konfigurimin, gjendjen
+  e pozicioneve/urdhrave, kufijtë e kontratës dhe bilancin.
+- Jep PNL të realizuar, komision, funding, PNL neto të ditës UTC,
+  kufirin dhe buxhetin e mbetur, si dhe orën e fillimit të ditës së re.
+  Përdor të njëjtën formulë të V13; nuk heq ose rrit kufirin. Nëse
+  historia është e paplotë, mungon, është në asete të tjera ose ka
+  1000 regjistrime (mund të jetë e cunguar), kontrolli bllokohet.
+  Ky vlerësim nuk është një kufi i garantuar dhe përdor vetëm historinë
+  e ditës aktuale; dita e re nuk garanton që testi tjetër do të kalojë.
+- Diagnostika nuk është provë e ekzekutimit. Plotëso SL/TP dhe bëj
+  testin e posaçëm pa hapje pozicioni. Mesazhi i testit shfaqet edhe
+  pranë formularit. V14 pranon vetëm leverage 1x të verifikuar dhe
+  nuk ndryshon leverage automatikisht.
+- Për armatosje kërkohet test i pranuar brenda 15 minutave, po atë
+  ditë UTC, me të njëjtin çift dhe nominal. AUTO kufizohet në çiftin
+  e testuar, jo të dy çiftet njëherësh. Hyrja ka përsëri preflight
+  të plotë; nuk aktivizohet pas restart-it.
+- Pas restart-it ose gjendjes së paqartë, kontrolli i parë i rastit
+  ekzistues është vetëm për lexim. Mund të konfirmojë flat, të
+  verifikojë mbrojtjet ose të bllokojë me ATTENTION. Nuk ripërsërit
+  një mbyllje të paqartë automatikisht. Nëse Demo është OFF, nuk
+  anulon urdhra as nuk mbyll pozicione. Gjendja flat dhe pa urdhra
+  duhet verifikuar përpara pastrimit të rastit lokal. Mbrojtjet dhe
+  mbylljet nuk garantohen; rastet e paqarta kontrollohen manualisht.
+- Nuk duhen variabla, endpoint-e, çelësa apo volume të rinj. Mbaj
+  DEMO_TRADING_ENABLED=false gjatë diagnostikës. Mos fshi arkivat.
+  Një deploy me volume mund ta pauzojë përkohësisht mbledhjen;
+  për vazhdimësi të plotë lëre versionin aktiv të punojë deri në
+  momentin e planifikuar për përditësim.
+- Testuar lokalisht me përgjigje të simuluara të Binance, jo me
+  çelësat ose llogarinë e përdoruesit. Nuk është bërë deploy.
