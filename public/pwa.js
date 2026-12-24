@@ -3,6 +3,8 @@
 const $=id=>document.getElementById(id);
 const status=text=>{if($('pwa-status'))$('pwa-status').textContent=text};
 let promptEvent=null,registration=null,busy=false,current=null;
+const openedTag=new URLSearchParams(location.search).get('notification');
+let openedScrolled=false;
 const supported=()=>window.isSecureContext&&'serviceWorker'in navigator&&'PushManager'in window&&'Notification'in window;
 const installed=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 function renderInstall(){
@@ -38,6 +40,26 @@ function convertKey(key){
 }
 function sameKey(a,b){return !!a&&a.byteLength===b.byteLength&&new Uint8Array(a).every((v,i)=>v===b[i])}
 async function endpointHash(sub){if(!sub)return null;const b=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(sub.endpoint)));return btoa(String.fromCharCode(...b)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function renderHistory(history){
+ const container=$('push-history');if(!container)return;
+ container.replaceChildren();
+ const list=Array.isArray(history)?history:[];
+ let selected=null;
+ const labels={PENDING:'Në pritje',ACCEPTED:'Pranuar nga ofruesi push',FAILED:'Dështoi',EXPIRED:'Skadoi',NOT_SENT:'Nuk u dërgua'};
+ if(!list.length){const msg=document.createElement('p');msg.textContent='Nuk ka ende mesazhe të ruajtura për këtë pajisje.';container.append(msg);return;}
+ for(const h of list){
+  const item=document.createElement('article');item.className='signal';
+  const title=document.createElement('strong');title.textContent=h.title;
+  const body=document.createElement('p');body.textContent=h.body;
+  const time=document.createElement('small');time.textContent=new Date(h.sentAt).toLocaleString('sq-AL')+' · '+(labels[h.status]||'Status i panjohur');
+  item.append(title,body,time);
+  if(Array.isArray(h.details))for(const d of h.details){const p=document.createElement('p');p.textContent=d;item.append(p);}
+  if(openedTag===h.tag){item.style.outline='2px solid #38bdf8';item.setAttribute('aria-label','Njoftimi i hapur');selected=item;}
+  container.append(item);
+ }
+ if(selected&&!openedScrolled){openedScrolled=true;selected.scrollIntoView({block:'center'});}
+ else if(openedTag&&!selected){const msg=document.createElement('p');msg.textContent='Mesazhi i kërkuar nuk gjendet në historikun e kësaj pajisjeje.';container.prepend(msg);}
+}
 async function render(x,subscription,notice){
  current=x;
  const ok=supported()&&x.available&&x.external,permission=supported()?Notification.permission:'unsupported',local=!!subscription&&permission==='granted';
@@ -56,6 +78,7 @@ async function render(x,subscription,notice){
  const last=x.lastAcceptedAt?new Date(x.lastAcceptedAt).toLocaleString('sq-AL'):'—';
  const sendStatus={'ACCEPTED':'pranuar nga shërbimi push','FAILED':'dështoi','PENDING':'në pritje'}[x.lastStatus]||'—';
  $('push-last').textContent='Dërgesa e fundit: '+last+' · Statusi: '+sendStatus;
+ renderHistory(x.history);
  status(notice||(!supported()?'Përdor Chrome në Android mbi HTTPS.':!ok?(x.error||'Shërbimi push nuk është aktiv.'):permission==='denied'?'Leja e njoftimeve është bllokuar. Lejoje në cilësimet e Chrome/Android.':x.enabled&&!active?'Regjistrimi lokal mungon ose ka ndryshuar. Aktivizo përsëri njoftimet.':active?'Njoftimet janë aktive për këtë pajisje.':'Aktivizo sipas dëshirës.'));
 }
 async function load(){
@@ -104,7 +127,7 @@ async function test(){
  if(busy)return;busy=true;$('push-test').disabled=true;
  try{const x=await api('/api/push/test','POST',{},18000);
   status(x.status==='ACCEPTED'?'Shërbimi push pranoi provën. Kontrollo njoftimet e telefonit.':x.status==='EXPIRED'?'Regjistrimi skadoi. Aktivizo njoftimet sërish.':'Prova nuk u pranua. Kontrollo lidhjen dhe provo më vonë.');
-  if(x.status==='EXPIRED'){await clearLocal();const updated=await api('/api/push','GET',undefined,8000);await render(updated,null,'Regjistrimi skadoi. Aktivizo njoftimet sërish.')}else $('push-test').disabled=false;
+  if(x.status==='EXPIRED'){await clearLocal();const updated=await api('/api/push','GET',undefined,8000);await render(updated,null,'Regjistrimi skadoi. Aktivizo njoftimet sërish.')}else{const updated=await api('/api/push','GET',undefined,8000);renderHistory(updated.history);$('push-test').disabled=false;}
  }catch(e){status(e.message);$('push-test').disabled=false}finally{busy=false}
 }
 if($('push-save'))$('push-save').onclick=enable;

@@ -104,3 +104,45 @@ test('V18 operational alerts are reserved for subscribed OWNER devices',async t=
  c.push.subscribe(basic,null,{subscription:subscription('ops-basic'),signals:true,news:false});
  await c.push.tick();assert.equal(c.delivered.length,1);assert.equal(c.delivered[0].body.kind,'ops');assert.match(c.delivered[0].s.endpoint,/ops-owner/);
 });
+test('notification history preserves exact payload and cause after restart; no cross-user access',async t=>{
+ const c=ctx(t);
+ const s=c.push.subscribe(owner,null,{subscription:subscription('history'),signals:true,news:false});
+ c.advance(1); c.signals([{...signal('history',c.now()),reason:'CVD dhe volum'}]);
+ await c.push.tick();
+ const h=c.push.view(owner,s.id).history;
+ assert.equal(h.length,1);assert.equal(h[0].body,c.delivered[0].body.body);assert.equal(h[0].tag,c.delivered[0].body.tag);assert.equal(h[0].status,'ACCEPTED');assert.match(h[0].details[0],/CVD dhe volum/);
+ assert.deepEqual(c.push.view(basic,s.id).history,[]);
+ const restored=createPush(c.options);
+ assert.deepEqual(restored.view(owner,s.id).history,h);
+ c.advance(3);await restored.tick();assert.equal(restored.view(owner,s.id).history.length,1);
+});
+test('existing registration without history upgrades without clearing keys or preferences',async t=>{
+ const c=ctx(t);const s=c.push.subscribe(owner,null,{subscription:subscription('legacy'),signals:true,news:true});
+ const file=path.join(c.dir,'push.json'),db=JSON.parse(readFileSync(file,'utf8'));delete db.devices[0].history;writeFileSync(file,JSON.stringify(db));
+ const restored=createPush(c.options);const view=restored.view(owner,s.id);
+ assert.equal(view.enabled,true);assert.equal(view.publicKey,s.settings.publicKey);assert.deepEqual(view.history,[]);
+ const x=await restored.test(owner,s.id);assert.equal(x.status,'ACCEPTED');
+ assert.equal(restored.view(owner,s.id).history[0].kind,'test');
+});
+test('record failed delivery honestly and filter history by current entitlement',async t=>{
+ const c=ctx(t,{sender:async()=>{throw Object.assign(Error('offline'),{statusCode:503})}});
+ const s=c.push.subscribe(pro,null,{subscription:subscription('news'),signals:false,news:true});
+ c.advance(1);c.headlines([headline('FOMC statement',c.now())]);await c.push.tick();
+ const a=c.push.view(pro,s.id).history;assert.equal(a.length,1);assert.equal(a[0].status,'FAILED');
+ const downgraded={...pro,plan:'BASIC'};assert.deepEqual(c.push.view(downgraded,s.id).history,[]);
+});
+test('history is bounded, remains associated with this device and expires from view',async t=>{
+ const c=ctx(t);const s=c.push.subscribe(owner,null,{subscription:subscription('bound'),signals:true,news:false});
+ for(let i=0;i<54;i++){c.advance(3);c.signals([signal('id'+i,c.now())]);await c.push.tick();}
+ const history=c.push.view(owner,s.id).history;assert.equal(history.length,50);
+ c.advance(8*24*60);assert.deepEqual(c.push.view(owner,s.id).history,[]);
+});
+
+test('FREE cannot read paid signal reasons, including after downgrade',async t=>{
+ const c=ctx(t);const s=c.push.subscribe(pro,null,{subscription:subscription('paid-reason'),signals:true,news:false});
+ c.advance(1);c.signals([{...signal('paid',c.now()),reason:'Paid reason'}]);await c.push.tick();
+ assert.match(c.push.view(pro,s.id).history[0].details[0],/Paid reason/);
+ assert.deepEqual(c.push.view({...pro,plan:'FREE'},s.id).history[0].details,[]);
+ const mapped=makeEvents(free,[{...signal('free',c.now()-15*M),reason:'Hidden'}],[],c.now());
+ assert.equal(mapped[0].detail,'BTCUSDT SHORT');
+});
