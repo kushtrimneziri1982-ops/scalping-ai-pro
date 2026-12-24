@@ -136,7 +136,10 @@ try{const mod=await import('./engines/demo13.js');demo13=mod.createDemo13({dataD
 
  // v0.9 research views are optional. Missing files never stop existing research.
 let insightsModule=null,insights=null,calendarModule=null,calendar=null;
-try{insightsModule=await import('./engines/insights.js');insights=insightsModule.createInsights({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Insights unavailable; collection continues.')}
+let futuresCatalog=null,radarV02=null;
+try{const m=await import('./engines/futures-catalog.js');futuresCatalog=m.createFuturesCatalog({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Futures catalog unavailable; existing collection continues.')}
+try{if(futuresCatalog){const m=await import('./engines/radar-v02/controller.mjs');radarV02=m.createRadarV02({catalog:futuresCatalog,external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}}catch{console.error('Radar unavailable; existing collection continues.')}
+try{insightsModule=await import('./engines/insights.js');insights=insightsModule.createInsights({external:process.env.DISABLE_EXTERNAL_DATA!=='true',catalog:futuresCatalog})}catch{console.error('Insights unavailable; collection continues.')}
 try{calendarModule=await import('./engines/calendar.js');calendar=calendarModule.createCalendar({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Calendar unavailable; collection continues.')}
  // Push registration is optional. A missing optional module cannot crash research or quotes.
 let pushModule=null;
@@ -164,7 +167,7 @@ function deviceId(req){
  return /^[a-f0-9]{48}$/.test(id||'')&&signatureMatches('push:'+id,sig)?id:null;
 }
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.png':'image/png'};
-const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/replay.js','/lab11.js','/portfolio12.js','/demo13.js','/strategy16.js','/validation17.js','/ops18.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
+const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/radar-v02.js','/replay.js','/lab11.js','/portfolio12.js','/demo13.js','/strategy16.js','/validation17.js','/ops18.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
 async function sendBackup(res){
  if(!backup18)return json(res,503,{error:'Backup V18 mungon.'});
  let b;
@@ -206,7 +209,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:15000,maxHea
  if(!u)return json(res,401,{error:'Hyr në llogari'});
  if(req.method!=='GET'&&req.headers['x-csrf-token']!==u.csrf)return json(res,403,{error:'Kërkesë e paautorizuar'});
  if(req.method==='POST'&&pathname==='/api/logout'){try{push?.remove(deviceId(req),u.email)}catch{}sessions.delete(u.id);return json(res,200,{ok:true},{'Set-Cookie':[cookie('',0),pushCookie('',0)]})}
- if(mainStateError&&req.method!=='GET'&&!['/api/owner/ops18','/api/owner/demo13/disarm'].includes(pathname))return json(res,503,{error:mainStateError});
+ if(mainStateError&&req.method!=='GET'&&!['/api/owner/ops18','/api/owner/demo13/disarm','/api/owner/radar-v02/stop'].includes(pathname))return json(res,503,{error:mainStateError});
  if(req.method==='GET'&&pathname==='/api/me')return json(res,200,{email:u.email,role:u.role,plan:u.plan,csrf:u.csrf,plans:db.plans});
  if(pathname==='/api/push'&&req.method==='GET'){
   return json(res,200,push?push.view(u,deviceId(req)):{available:false,external:false,enabled:false,error:'Moduli push nuk është instaluar.'});
@@ -369,6 +372,17 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:15000,maxHea
   }).catch(e=>{replayJob={...replayJob,status:replayCancel?'CANCELLED':'ERROR',finishedAt:Date.now(),error:replayCancel?'Testi u anulua':e.message||'Testi dështoi'}});
   return json(res,202,replayJob);
  }
+ if(req.method==='GET'&&pathname==='/api/owner/radar-v02')return radarV02?json(res,200,radarV02.view()):json(res,503,{error:'Radar nuk është i disponueshëm.'});
+ if(req.method==='GET'&&pathname==='/api/owner/radar-v02/report')return radarV02?json(res,200,radarV02.report()):json(res,503,{error:'Radar nuk është i disponueshëm.'});
+ if(req.method==='POST'&&pathname==='/api/owner/radar-v02/start'){
+  if(!radarV02)return json(res,503,{error:'Radar nuk është i disponueshëm.'});
+  try{const x=await body(req);return json(res,202,await radarV02.start(x.duration));}catch(e){return json(res,400,{error:e.message})}
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/radar-v02/stop')return radarV02?json(res,200,radarV02.stop()):json(res,503,{error:'Radar nuk është i disponueshëm.'});
+  if(req.method==='GET'&&pathname==='/api/owner/futures-catalog'){
+   if(!futuresCatalog)return json(res,503,{error:'Katalogu nuk është i disponueshëm.'});
+   try{return json(res,200,{...await futuresCatalog.load(),execution:false})}catch(e){return json(res,503,{error:e.message})}
+  }
   if(req.method==='GET'&&pathname==='/api/owner/insights'){
   if(!insights)return json(res,503,{error:'Moduli i grafikëve mungon'});
   const q=new URL(req.url,'http://localhost').searchParams;
@@ -377,7 +391,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:15000,maxHea
    const series=await insights.chart(options.symbol,options.interval),now=Date.now();
    const context=insightsModule.contextView(research.view(),options.symbol,now);
    const scan=snapshot(),signal=scan.status==='LIVE_DATA'&&scan.updatedAt&&now-scan.updatedAt<=180000?scan.signals.find(s=>s.symbol===options.symbol):null;
-   return json(res,200,{...series,context,filter:insightsModule.evaluateFilter(signal,series.technical,context,now),execution:false});
+   return json(res,200,{...series,context,filter:series.technical?insightsModule.evaluateFilter(signal,series.technical,context,now):{status:'LIMITED_HISTORY',checks:[],signal:null},execution:false});
   }catch(e){return json(res,503,{error:e.message||'Grafiku nuk u ngarkua'})}
  }
  if(req.method==='GET'&&pathname==='/api/owner/performance'){

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><meta name="theme-color" content="#0b1018"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.18.0"></script><script defer src="/pwa.js?v=0.18.0"></script><script defer src="/insights.js?v=0.18.0"></script><script defer src="/replay.js?v=0.18.0"></script><script defer src="/lab11.js?v=0.18.0"></script><script defer src="/portfolio12.js?v=0.18.0"></script><script defer src="/demo13.js?v=0.18.0"></script><script defer src="/strategy16.js?v=0.18.0"></script><script defer src="/validation17.js?v=0.18.0"></script><script defer src="/ops18.js?v=0.18.0"></script></head>
+<html lang="sq"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Scalping AI PRO</title><meta name="theme-color" content="#0b1018"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="stylesheet" href="/style.css"><script defer src="/app.js?v=0.18.0"></script><script defer src="/pwa.js?v=0.18.0"></script><script defer src="/insights.js?v=0.18.0"></script><script defer src="/radar-v02.js?v=0.2"></script><script defer src="/replay.js?v=0.18.0"></script><script defer src="/lab11.js?v=0.18.0"></script><script defer src="/portfolio12.js?v=0.18.0"></script><script defer src="/demo13.js?v=0.18.0"></script><script defer src="/strategy16.js?v=0.18.0"></script><script defer src="/validation17.js?v=0.18.0"></script><script defer src="/ops18.js?v=0.18.0"></script></head>
 <body>
 <section id="login" class="login-shell">
  <form id="login-form" class="login-card">
@@ -12,7 +12,7 @@
 </section>
 <div id="app" class="shell" hidden>
  <aside><div class="brand"><span class="logo">S</span><span>SCALPING <b>AI</b><small>PRO</small></span></div>
- <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button data-tab="notifications">Njoftimet</button><button class="owner" data-tab="charts">Grafikët &amp; analiza</button><button class="owner" data-tab="performance">Statistikat &amp; kalendari</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="replay">Replay V11</button><button class="owner" data-tab="lab11">Strategjitë LIVE V11</button><button class="owner" data-tab="portfolio12">Portofoli V12</button><button class="owner" data-tab="quality12">Cilësia e të dhënave</button><button class="owner" data-tab="strategy16">Strategjitë V17</button><button class="owner" data-tab="validation17">Validimi &amp; arkivi V17</button><button class="owner" data-tab="ops18">Qendra V18</button><button class="owner" data-tab="demo13">Binance Demo V18</button><button class="owner" data-tab="execution">Përgatitje Binance</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
+ <nav id="nav"><button data-tab="overview" class="selected">Përmbledhje</button><button data-tab="signals">Sinjalet</button><button data-tab="news">Lajmet</button><button data-tab="notifications">Njoftimet</button><button class="owner" data-tab="radar-v02">Altcoin Radar + Early</button><button class="owner" data-tab="charts">Grafikët &amp; analiza</button><button class="owner" data-tab="performance">Statistikat &amp; kalendari</button><button class="owner" data-tab="settings">Tregtimi & rreziku</button><button class="owner" data-tab="backtest">Testim strategjish</button><button class="owner" data-tab="research">Laboratori LIVE</button><button class="owner" data-tab="replay">Replay V11</button><button class="owner" data-tab="lab11">Strategjitë LIVE V11</button><button class="owner" data-tab="portfolio12">Portofoli V12</button><button class="owner" data-tab="quality12">Cilësia e të dhënave</button><button class="owner" data-tab="strategy16">Strategjitë V17</button><button class="owner" data-tab="validation17">Validimi &amp; arkivi V17</button><button class="owner" data-tab="ops18">Qendra V18</button><button class="owner" data-tab="demo13">Binance Demo V18</button><button class="owner" data-tab="execution">Përgatitje Binance</button><button class="owner" data-tab="users">Abonentët</button><button data-tab="plans">Paketat</button></nav>
  <div class="aside-bottom"><div id="identity"></div><button id="logout">Dil</button></div>
  </aside>
  <main>
@@ -61,11 +61,21 @@
  <p id="backtest-status" role="status">Në pritje të testit.</p></section>
  <section class="panel"><div class="panel-head"><h2>Rezultatet e krahasimit</h2><button id="backtest-refresh">Rifresko</button></div><div id="backtest-result" class="muted">Ende nuk ka rezultate.</div></section>
  </section>
+ <section id="radar-v02" class="tab owner" hidden>
+ <section class="panel"><div class="panel-head"><h2>Altcoin Radar + Early Detection</h2><span class="badge" id="radar-state">OFF</span></div>
+ <p class="muted">LABORATOR VIRTUAL · Pa urdhra realë. Radar skanon katalogun e kontratave aktive USDT perpetual; Early Detection kontrollon deri 24 çifte njëkohësisht. Prova është e ndarë dhe nuk ndryshon sinjalet, strategjitë ose arkivat V18.</p>
+ <div class="form-grid"><label>Kohëzgjatja<select id="radar-duration"><option value="300">5 minuta</option><option value="600">10 minuta</option><option value="900" selected>15 minuta</option><option value="1800">30 minuta</option></select></label>
+ <button id="radar-start" class="primary">Nis provën virtuale</button><button id="radar-stop" disabled>Ndalo provën</button><button id="radar-download">Shkarko raportin JSON</button></div>
+ <p id="radar-note" class="muted" role="status">Raporti ruhet në kujtesën e serverit; shkarkoje para rinisjes së serverit ose provës tjetër.</p><div id="radar-stats"></div></section>
+ <section class="panel"><h2>Kandidatët dhe konfirmimet</h2><div id="radar-candidates" class="cards"></div><p class="muted">Konfirmimi nuk përbën ekzekutim. Grafikët hapen për çiftin e zgjedhur.</p></section>
+ <section class="panel"><h2>Early Detection · order book</h2><div id="radar-focus"></div></section>
+ <section class="panel"><h2>CONTROL / FILTER · rezultate virtuale</h2><p class="muted">1000 USDT margjinë, x1/x3/x5, TP neto +30/+50, SL −50, mbrojtje dinamike nga +20. Tarifa 0.05%/anë, slippage 0.1% / 0.2%. Variantet e të njëjtit rast nuk janë tregti të pavarura; PNL nuk bashkohet. Shkarkoje raportin para provës së re ose rinisjes së serverit.</p><div id="radar-profiles"></div></section>
+ </section>
  <section id="charts" class="tab owner" hidden>
  <section class="panel chart-panel">
   <div class="panel-head"><h2>Grafiku Futures</h2><span id="chart-status" class="badge">Në pritje</span></div>
-  <div class="chart-controls"><label>Çifti<select id="chart-symbol"><option>BTCUSDT</option><option>ETHUSDT</option></select></label>
-  <label>Intervali<select id="chart-interval"><option>5m</option><option>15m</option><option>1h</option><option>4h</option></select></label>
+  <p id="chart-catalog-status" class="muted">Katalogu Futures në pritje.</p><div class="chart-controls"><label>Kërko coin<input id="chart-search" type="search" placeholder="p.sh. AGT, RVN, HOME" autocomplete="off" maxlength="34"></label><label>Çifti<select id="chart-symbol" disabled><option value="">Ngarkimi…</option></select></label>
+  <label>Intervali<select id="chart-interval"><option>1m</option><option>3m</option><option selected>5m</option><option>15m</option><option>1h</option><option>4h</option></select></label>
   <button id="chart-refresh">Rifresko</button></div>
   <div class="chart-quote"><strong id="chart-price">—</strong><small id="chart-time" class="muted">Qiriu i fundit i mbyllur</small></div>
   <div class="chart-box"><canvas id="candle-chart" tabindex="0" aria-label="Grafiku i qirinjve dhe volumit. Përdor shigjetat për të zgjedhur qirinj."></canvas></div>
@@ -75,7 +85,7 @@
  </section>
  <section class="panel"><h2>Regjimi i tregut</h2><div id="chart-regime"></div><p class="muted">ADX/EMA, volatiliteti ATR, RSI, qirinj dhe strukturë nga intervali i zgjedhur. Të gjitha janë heuristika eksperimentale.</p></section>
  <section class="panel"><h2>Zonat e mundshme të likuiditetit</h2><div id="chart-zones"></div><p class="muted">Grupe ekstremesh të konfirmuara në 80 qirinjtë e fundit, jo urdhra realë, jo heatmap likuidimesh. Nuk parashikojnë se ku do të lëvizë çmimi.</p></section>
- <section class="panel"><h2>Order flow &amp; Futures</h2><div id="chart-flow"></div><p class="muted">Matjet nga Laboratori LIVE; nëse mbledhja është OFF ose matja është e vjetër, nuk përdoren.</p></section>
+ <section class="panel"><h2>Order flow &amp; Futures</h2><div id="chart-flow"></div><p class="muted">Matjet nga Laboratori LIVE kur ka të dhëna për çiftin. Për altcoin-et pa mbulim shfaqet UNAVAILABLE, jo të dhëna të sajuara.</p></section>
  <section class="panel"><h2>Kontroll shtesë i sinjalit</h2><div id="chart-filter"></div><p class="muted">Kontroll eksperimental, i ndarë nga skaneri. Nuk ndryshon, fsheh apo ekzekuton sinjalet ekzistuese. As miratimi i të gjithë filtrave nuk provon një avantazh fitimprurës.</p></section>
  </section>
  <section id="performance" class="tab owner" hidden>

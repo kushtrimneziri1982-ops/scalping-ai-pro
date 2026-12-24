@@ -1,20 +1,21 @@
 // Read-only research view. Never writes collector state, signals, or calls signed endpoints.
 import {get} from './market.js';
 import {normalize,frame} from './analysis.js';
+import {createFuturesCatalog,SYMBOL_PATTERN} from './futures-catalog.js';
 export const SYMBOLS=['BTCUSDT','ETHUSDT'];
-export const TIMEFRAMES={'5m':300000,'15m':900000,'1h':3600000,'4h':14400000};
+export const TIMEFRAMES={'1m':60000,'3m':180000,'5m':300000,'15m':900000,'1h':3600000,'4h':14400000};
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
 const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
 const pct=(x,y)=>y>0?100*x/y:null;
 export function validateQuery(symbol,interval){
- if(!SYMBOLS.includes(symbol)||!Object.hasOwn(TIMEFRAMES,interval))throw Error('Zgjidh BTCUSDT ose ETHUSDT dhe një interval të lejuar.');
+ if(!SYMBOL_PATTERN.test(symbol||'')||!Object.hasOwn(TIMEFRAMES,interval))throw Error('Zgjidh një çift Futures dhe interval të lejuar.');
  return {symbol,interval};
 }
-export function chartSeries(rows,interval,now){
+export function chartSeries(rows,interval,now,min=205){
  if(!Array.isArray(rows)||!Object.hasOwn(TIMEFRAMES,interval))throw Error('Qirinjtë mungojnë');
  const step=TIMEFRAMES[interval],a=normalize(rows,now);
  // Check every timestamp, including duplicates and gaps; no interpolation.
- if(a.length<205||a.some((c,i)=>(c.t+1)%step!==0||i>0&&c.t-a[i-1].t!==step)||now-a.at(-1).t>2*step)throw Error('Qirinjtë nuk janë të plotë ose aktualë');
+ if(a.length<min||a.some((c,i)=>(c.t+1)%step!==0||i>0&&c.t-a[i-1].t!==step)||now-a.at(-1).t>2*step)throw Error('Qirinjtë nuk janë të plotë ose aktualë');
  return a;
 }
 function trueRanges(a){return a.slice(1).map((c,i)=>Math.max(c.h-c.l,Math.abs(c.h-a[i].c),Math.abs(c.l-a[i].c)))}
@@ -79,19 +80,21 @@ export function summarizeObservations(rows,now){
  let cumulative=0;const curve=all.filter(x=>x.status==='CLOSED'&&finite(x.net)&&finite(x.closedAt)&&x.closedAt<=now).sort((a,b)=>a.closedAt-b.closedAt).map(x=>({at:x.closedAt,net:cumulative+=x.net}));
  return {from:start,to:now,overall:metrics(all),groups:[...SYMBOLS.map(s=>({label:s,...metrics(all.filter(x=>x.symbol===s))})),...['LONG','SHORT'].map(s=>({label:s,...metrics(all.filter(x=>x.side===s))}))],curve,sampleInsufficient:all.filter(x=>x.status==='CLOSED'&&finite(x.net)).length<50};
 }
-export function createInsights({fetcher=get,clock=Date.now,external=true}={}){
+export function createInsights({fetcher=get,clock=Date.now,external=true,catalog=null}={}){
+ const contracts=catalog||createFuturesCatalog({fetcher,clock,external});
  const cache=new Map();let pending=null,lastStart=null;
  async function chart(symbol,interval){
   validateQuery(symbol,interval);if(!external)throw Error('Të dhënat e jashtme janë të çaktivizuara');
+  await contracts.requireSymbol(symbol);
   const key=symbol+':'+interval,now=clock(),old=cache.get(key);
   if(old&&now-old.fetchedAt<60000)return old;
   if(pending){if(pending.key===key)return pending.promise;throw Error('Një grafik tjetër po ngarkohet. Prit pak.')}
   if(lastStart!==null&&now-lastStart<5000)throw Error('Prit 5 sekonda para kërkesës tjetër të grafikut.');
   lastStart=now;
   const promise=(async()=>{
-   const raw=await fetcher('/fapi/v1/klines',{symbol,interval,limit:220},60000);
-   const fetchedAt=clock(),candles=chartSeries(raw,interval,fetchedAt),result={symbol,interval,fetchedAt,candles,technical:analyzeChart(candles,interval)};
-   cache.set(key,result);return result;
+   const raw=await fetcher('/fapi/v1/klines',{symbol,interval,limit:220},0);
+   const fetchedAt=clock(),candles=chartSeries(raw,interval,fetchedAt,1),technical=candles.length>=205?analyzeChart(candles,interval):null,result={symbol,interval,fetchedAt,candles,technical,historyStatus:technical?'SUFFICIENT':'LIMITED_HISTORY'};
+   cache.set(key,result);while(cache.size>32)cache.delete(cache.keys().next().value);return result;
   })();pending={key,promise};
   try{return await promise}finally{pending=null}
  }

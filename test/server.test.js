@@ -25,6 +25,7 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/dashboard')).status,401);
  assert.equal((await request('/api/push')).status,401);
  assert.equal((await request('/api/owner/insights?symbol=BTCUSDT&interval=5m')).status,401);
+ assert.equal((await request('/api/owner/radar-v02')).status,401);assert.equal((await request('/api/owner/futures-catalog')).status,401);
  assert.equal((await request('/api/owner/performance')).status,401);
  assert.equal((await request('/api/owner/calendar')).status,401);
  assert.equal((await request('/api/owner/replay')).status,401);assert.equal((await request('/api/owner/replay/report')).status,401);assert.equal((await request('/replay.js')).status,200);
@@ -125,6 +126,10 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/replay/cancel','POST',{},owner,who.csrf)).status,409);
  assert.equal((await request('/api/owner/insights?symbol=invalid&interval=5m','GET',null,owner)).status,400);
  assert.equal((await request('/api/owner/insights?symbol=BTCUSDT&interval=5m','GET',null,owner)).status,503);
+ assert.equal((await (await request('/api/owner/radar-v02','GET',null,owner)).json()).status,'OFF');
+ assert.equal((await request('/api/owner/radar-v02/start','POST',{duration:300},owner)).status,403);
+ assert.equal((await request('/api/owner/radar-v02/start','POST',{duration:300},owner,who.csrf)).status,400);
+ assert.equal((await request('/api/owner/futures-catalog','GET',null,owner)).status,503);
  assert.equal((await(await request('/api/owner/calendar','GET',null,owner)).json()).status,'DISABLED');
  const performance=await(await request('/api/owner/performance','GET',null,owner)).json();assert.equal(performance.overall.closed,1);assert.equal(performance.overall.net,.25);assert.equal(performance.sampleInsufficient,true);
  const initialPush=await(await request('/api/push','GET',null,owner)).json();assert.equal(initialPush.available,true);assert.equal(initialPush.external,false);assert.equal(initialPush.enabled,false);assert.equal(initialPush.newsAllowed,true);assert.equal(initialPush.privateKey,undefined);
@@ -170,7 +175,7 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  for(const route of ['/api/owner/replay','/api/owner/replay/report'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
  assert.equal((await request('/api/owner/replay','POST',{days:7},subscriber,sub.csrf)).status,403);
  assert.equal((await request('/api/owner/replay/cancel','POST',{},subscriber,sub.csrf)).status,403);assert.equal(sub.plan,'BASIC');
- for(const route of ['/api/owner/insights?symbol=BTCUSDT&interval=5m','/api/owner/performance','/api/owner/calendar'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
+ for(const route of ['/api/owner/insights?symbol=BTCUSDT&interval=5m','/api/owner/performance','/api/owner/calendar','/api/owner/radar-v02','/api/owner/futures-catalog'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
  const basicPayload={subscription:fakeSubscription('local-test-basic'),signals:true,news:true};assert.equal((await request('/api/push/subscribe','POST',basicPayload,subscriber,sub.csrf)).status,400);
  const basicReg=await request('/api/push/subscribe','POST',{...basicPayload,news:false},subscriber,sub.csrf);assert.equal(basicReg.status,200);assert.equal((await basicReg.json()).newsAllowed,false);
  assert.equal((await request('/api/owner/account','GET',null,subscriber)).status,403);

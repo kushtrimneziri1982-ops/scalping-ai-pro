@@ -22,6 +22,7 @@ function tab(id){
  if(id==='demo13'&&me.role==='OWNER'&&typeof window.loadDemo13==='function')window.loadDemo13();
  if(['portfolio12','quality12'].includes(id)&&me.role==='OWNER'&&typeof window.loadV12Tab==='function')window.loadV12Tab(id);
  if(['lab11','execution'].includes(id)&&me.role==='OWNER'&&typeof window.loadLab11Tab==='function')window.loadLab11Tab(id);
+ if(id==='radar-v02'&&me.role==='OWNER'&&typeof window.loadRadarV02==='function')window.loadRadarV02();
  if(['charts','performance'].includes(id)&&me.role==='OWNER'&&typeof window.loadInsightsTab==='function')window.loadInsightsTab(id);
  if(id==='backtest'&&me.role==='OWNER')loadBacktest().catch(e=>notify(e.message));
  if(id==='settings'&&me.role==='OWNER')loadJournal().catch(e=>notify(e.message));

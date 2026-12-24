@@ -2,7 +2,7 @@
 (()=>{
 const get=id=>document.getElementById(id);
 const colors={background:'#0b131e',grid:'#233345',labels:'#9aafc4',up:'#32d6b0',down:'#ff757d',zone:'#ffc56b',level:'#91b5ff'};
-let chart=null,chartBusy=false,perfBusy=false,calBusy=false,selected=null,lastData=null;
+let chart=null,chartBusy=false,perfBusy=false,calBusy=false,selected=null,lastData=null,catalog=null,catalogBusy=null,targetSymbol=null;
 const chartVisible=()=>get('charts')&&!get('charts').hidden&&!document.hidden;
 const perfVisible=()=>get('performance')&&!get('performance').hidden&&!document.hidden;
 const canvasSize=canvas=>{
@@ -10,6 +10,7 @@ const canvasSize=canvas=>{
  canvas.width=Math.round(w*d);canvas.height=Math.round(h*d);const ctx=canvas.getContext('2d');ctx.setTransform(d,0,0,d,0,0);ctx.clearRect(0,0,w,h);return {ctx,w,h};
 };
 const p=(v,n=2)=>fmt(v,n);
+const px=v=>v==null||!Number.isFinite(Number(v))?'—':fmt(v,Math.min(12,Math.max(2,Math.ceil(-Math.log10(Math.max(Math.abs(v),1e-12)))+4)));
 const copy=(id,node)=>get(id).replaceChildren(node);
 const chip=(text,cls='muted')=>el('span',text,cls);
 const displayTrend=t=>({UP:'Trend rritës',DOWN:'Trend rënës',RANGE:'Konsolidim',MIXED:'I paqartë'})[t]||'—';
@@ -35,14 +36,14 @@ function draw(){
  const min=Math.min(...candles.map(c=>c.l)),max=Math.max(...candles.map(c=>c.h));
  const span=Math.max(max-min,max*.0001);
  const isLatest=+get('chart-pan').value===chart.candles.length;
- const signal=isLatest?chart.filter?.signal:null,zones=isLatest?chart.technical.zones:[];
+ const signal=isLatest?chart.filter?.signal:null,zones=isLatest?(chart.technical?.zones||[]):[];
  const levels=signal?Object.entries(signal.levels):[];
  const displayed=levels.filter(([,v])=>v>=min-span&&v<=max+span);
  const low=Math.min(min,...displayed.map(([,v])=>v))-span*.06,high=Math.max(max,...displayed.map(([,v])=>v))+span*.06;
  const y=v=>top+(high-v)/(high-low)*(bottom-top),x=i=>left+(i+.5)*step;
  ctx.textAlign='left';
  for(let i=0;i<=4;i++){
-  const v=high-i*(high-low)/4,yy=y(v);ctx.strokeStyle=colors.grid;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.fillStyle=colors.labels;ctx.fillText(p(v,2),right+5,yy+4);
+  const v=high-i*(high-low)/4,yy=y(v);ctx.strokeStyle=colors.grid;ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();ctx.fillStyle=colors.labels;ctx.fillText(px(v),right+5,yy+4);
  }
  const maxVol=Math.max(...candles.map(c=>c.v),1);
  for(const [i,c] of candles.entries()){
@@ -66,23 +67,24 @@ function draw(){
  const c=selected===null?candles.at(-1):candles[Math.max(0,Math.min(candles.length-1,selected))];if(selected!==null){
   const xx=x(Math.max(0,Math.min(candles.length-1,selected)));ctx.strokeStyle='#9aafc4';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(xx,top);ctx.lineTo(xx,volBottom);ctx.stroke();ctx.setLineDash([]);
  }
- get('chart-detail').textContent=date(c.t)+' · O '+p(c.o,2)+' · H '+p(c.h,2)+' · L '+p(c.l,2)+' · C '+p(c.c,2)+' · Vol '+p(c.v,2);
+ get('chart-detail').textContent=date(c.t)+' · O '+px(c.o)+' · H '+px(c.h)+' · L '+px(c.l)+' · C '+px(c.c)+' · Vol '+p(c.v,2);
 }
 function renderChart(result){
  const changed=!chart||chart.symbol!==result.symbol||chart.interval!==result.interval;const atLatest=!chart||+get('chart-pan').value===chart.candles.length;
  chart=result;if(changed)selected=null;syncPan(changed||atLatest);
  const a=result.technical,c=result.context,f=result.filter;
- get('chart-price').textContent=p(result.candles.at(-1).c,2)+' USDT';
+ get('chart-price').textContent=px(result.candles.at(-1).c)+' USDT';
  get('chart-time').textContent='Qiri i mbyllur · '+date(result.candles.at(-1).t)+' · Përditësuar '+date(result.fetchedAt);
- get('chart-status').textContent='QIRINJ TË MBYLLUR';get('chart-status').className='badge live';
- copy('chart-regime',statsGrid([['Regjimi',displayTrend(a.trend)],['ADX',p(a.adx,1)],['Volatiliteti',displayVol(a.volatility)],['ATR %',p(a.atrPct,3)],['RSI',p(a.rsi,1)],['EMA 21',p(a.ema21,2)],['EMA 50',p(a.ema50,2)],['VWAP 48',p(a.vwap,2)],['Qiriu',a.pattern],['BOS / Sweep / FVG',[a.bos,a.sweep,a.fvg].map(x=>x>0?'↑':x<0?'↓':'—').join(' / ')]]));
- copy('chart-zones',a.zones.length?resultTable(['Lloji','Zona (USDT)','Prekje'],a.zones.map(z=>[z.kind==='HIGH'?'Kulme':'Fund',p(z.low,2)+' – '+p(z.high,2),String(z.touches)])):el('p','Nuk u gjetën grupe me ≥2 pivote të afërta.','muted'));
- get('chart-flow').replaceChildren(el('p',c.status+' · '+date(c.at),'muted'),statsGrid([['CVD 60m',p(c.cvd,3)],['Taker buy %',p(c.buyPct,2)],['Imbalance',p(c.imbalance,3)],['Spread %',p(c.spreadPct,4)],['Open Interest',p(c.oi,3)],['Ndryshim OI %',p(c.oiChangePct,4)],['Funding %',p(c.fundingPct,5)],['Korrelacion BTC/ETH',p(c.correlation,3)],['Mark Price',p(c.markPrice,2)],['Index Price',p(c.indexPrice,2)]]));
+ get('chart-status').textContent=a?'QIRINJ TË MBYLLUR':'HISTORI E KUFIZUAR';get('chart-status').className=a?'badge live':'badge warn';
+ if(!a){for(const id of ['chart-regime','chart-zones','chart-filter'])copy(id,el('p','Më pak se 205 qirinj të verifikuar; indikatorët nuk llogariten.','muted'));copy('chart-flow',el('p',c.status+' · '+date(c.at),'muted'));draw();return;}
+ copy('chart-regime',statsGrid([['Regjimi',displayTrend(a.trend)],['ADX',p(a.adx,1)],['Volatiliteti',displayVol(a.volatility)],['ATR %',p(a.atrPct,3)],['RSI',p(a.rsi,1)],['EMA 21',px(a.ema21)],['EMA 50',px(a.ema50)],['VWAP 48',px(a.vwap)],['Qiriu',a.pattern],['BOS / Sweep / FVG',[a.bos,a.sweep,a.fvg].map(x=>x>0?'↑':x<0?'↓':'—').join(' / ')]]));
+ copy('chart-zones',a.zones.length?resultTable(['Lloji','Zona (USDT)','Prekje'],a.zones.map(z=>[z.kind==='HIGH'?'Kulme':'Fund',px(z.low)+' – '+px(z.high),String(z.touches)])):el('p','Nuk u gjetën grupe me ≥2 pivote të afërta.','muted'));
+ get('chart-flow').replaceChildren(el('p',c.status+' · '+date(c.at),'muted'),statsGrid([['CVD 60m',p(c.cvd,3)],['Taker buy %',p(c.buyPct,2)],['Imbalance',p(c.imbalance,3)],['Spread %',p(c.spreadPct,4)],['Open Interest',p(c.oi,3)],['Ndryshim OI %',p(c.oiChangePct,4)],['Funding %',p(c.fundingPct,5)],['Korrelacion BTC/ETH',p(c.correlation,3)],['Mark Price',px(c.markPrice)],['Index Price',px(c.indexPrice)]]));
  const filterBox=get('chart-filter'),labels={NO_FRESH_SIGNAL:'Nuk ka sinjal aktual LONG/SHORT për çiftin.',INVALID_LEVELS:'Nivele të pavlefshme',INSUFFICIENT_DATA:'Të dhëna të pamjaftueshme',EXPERIMENTAL_MATCH:'Përputhje eksperimentale',FILTERED:'Nuk kalon filtrin shtesë'};
  filterBox.replaceChildren(el('strong',labels[f.status]||f.status,f.status==='EXPERIMENTAL_MATCH'?'live':'warn'));
  if(f.signal){
   filterBox.append(el('p',f.signal.symbol+' · '+f.signal.side+' · Score '+p(f.signal.score,0)+' · '+date(f.signal.time),'muted'));
-  filterBox.append(statsGrid(Object.entries(f.signal.levels).map(([k,v])=>[k.toUpperCase(),p(v,2)])));
+  filterBox.append(statsGrid(Object.entries(f.signal.levels).map(([k,v])=>[k.toUpperCase(),px(v)])));
   const checks=el('div',undefined,'check-list');for(const ck of f.checks){const row=el('div',undefined,'check-row');row.append(chip(ck.pass===true?'✓':ck.pass===false?'×':'?',ck.pass===true?'live':ck.pass===false?'danger':'warn'),el('span',ck.label));checks.append(row)}filterBox.append(checks);
   filterBox.append(el('p','Vijat vizatohen në pamjen e fundit vetëm kur janë pranë shkallës së çmimit. Nivelet e plota janë më sipër.','muted'));
  }
@@ -93,15 +95,33 @@ function clearChart(message){
  for(const id of ['chart-regime','chart-zones','chart-flow','chart-filter'])copy(id,el('p','Nuk ka të dhëna të verifikuara.','muted'));
  get('chart-detail').textContent='—';draw();
 }
+function populateContracts(preferred){
+ const dropdown=get('chart-symbol'),query=(get('chart-search').value||'').trim().toUpperCase();
+ const list=(catalog?.symbols||[]).filter(x=>x.symbol.includes(query));
+ const selected=preferred||dropdown.value;
+ const options=list.map(x=>{const o=el('option',x.symbol+(x.category==='TRADIFI'?' · TradFi':''));o.value=x.symbol;return o});
+ dropdown.replaceChildren(...options);dropdown.disabled=!options.length;
+ if(list.some(x=>x.symbol===selected))dropdown.value=selected;
+ else if(list.some(x=>x.symbol==='BTCUSDT'))dropdown.value='BTCUSDT';
+ else dropdown.value=list[0]?.symbol||'';
+ get('chart-catalog-status').textContent=(catalog?.symbols.length||0)+' kontrata aktive USD-M USDT · '+list.length+' rezultate · '+date(catalog?.fetchedAt);
+}
+async function loadCatalog(){
+ if(catalog&&Date.now()-catalog.fetchedAt<300000){if(targetSymbol){get('chart-search').value='';populateContracts(targetSymbol);targetSymbol=null;}return true;}
+ if(catalogBusy)return catalogBusy;
+ catalogBusy=(async()=>{try{catalog=await api('/api/owner/futures-catalog','GET',undefined,16000);if(!Array.isArray(catalog.symbols))throw Error('Katalogu nuk u verifikua');populateContracts(targetSymbol);targetSymbol=null;return true;}catch(e){catalog=null;get('chart-symbol').disabled=true;get('chart-catalog-status').textContent=e.message;clearChart(e.message);return false;}finally{catalogBusy=null;}})();
+ return catalogBusy;
+}
 async function loadChart(){
  if(!chartVisible()||chartBusy||!me||me.role!=='OWNER')return;
+ if(!await loadCatalog()||!get('chart-symbol').value||chartBusy)return;
  const symbol=get('chart-symbol').value,interval=get('chart-interval').value;
  chartBusy=true;get('chart-refresh').disabled=true;get('chart-status').textContent='Duke ngarkuar…';
  try{
   const x=await api('/api/owner/insights?'+new URLSearchParams({symbol,interval}),'GET',undefined,16000);
   if(get('chart-symbol').value===symbol&&get('chart-interval').value===interval)renderChart(x);
- }catch(e){if(get('chart-symbol').value===symbol&&get('chart-interval').value===interval)clearChart(e.message)}
- finally{chartBusy=false;get('chart-refresh').disabled=false;if(get('chart-symbol').value!==symbol||get('chart-interval').value!==interval)setTimeout(loadChart,5100)}
+ }catch(e){if(get('chart-symbol').value===symbol&&get('chart-interval').value===interval){clearChart(e.message);if(/5 sekonda|grafik tjetër/i.test(e.message))setTimeout(loadChart,5100);}}
+ finally{chartBusy=false;get('chart-refresh').disabled=false;if(targetSymbol||get('chart-symbol').value!==symbol||get('chart-interval').value!==interval)setTimeout(loadChart,5100)}
 }
 function stats(m){return statsGrid([['Sinjale',String(m.total)],['Mbyllur',String(m.closed)],['PENDING',String(m.pending)],['Përjashtuar',String(m.excluded)],['Fitore %',p(m.winRate,1)],['PNL neto USDT',p(m.net,4)],['Profit factor',p(m.profitFactor,2)],['PNL mesatar',p(m.avgNet,4)]])}
 function drawCurve(){
@@ -139,6 +159,7 @@ if(get('candle-chart')){
  const canvas=get('candle-chart');
  for(const id of ['chart-symbol','chart-interval'])get(id).onchange=()=>{clearChart('Duke pritur grafik të ri…');loadChart()};
  get('chart-refresh').onclick=loadChart;
+ get('chart-search').oninput=()=>{if(catalog){const previous=get('chart-symbol').value;populateContracts();if(previous!==get('chart-symbol').value){clearChart('Zgjidh çiftin dhe kliko Rifresko.');}}};
  get('chart-zoom').onchange=()=>{syncPan(true);selected=null;draw()};
  get('chart-pan').oninput=()=>{selected=null;draw()};
  canvas.addEventListener('pointermove',e=>{if(!chart||e.pointerType==='touch')return;const w=canvas.getBoundingClientRect().width,right=w-Math.min(88,Math.max(66,w*.19));selected=Math.floor((e.clientX-canvas.getBoundingClientRect().left-10)/(right-10)*visibleCandles().length);draw()});
@@ -147,6 +168,7 @@ if(get('candle-chart')){
  canvas.addEventListener('keydown',e=>{if(!chart||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();selected=Math.max(0,Math.min(visibleCandles().length-1,(selected??visibleCandles().length-1)+(e.key==='ArrowLeft'?-1:1)));draw()});
  get('performance-refresh').onclick=loadPerformance;get('calendar-refresh').onclick=loadCalendar;
  if('ResizeObserver'in window){const r=new ResizeObserver(()=>{draw();drawCurve()});r.observe(canvas);r.observe(get('performance-curve'))}
+ window.openFuturesChart=symbol=>{targetSymbol=symbol;get('chart-search').value='';if(catalog?.symbols.some(s=>s.symbol===symbol)){populateContracts(symbol);targetSymbol=null;clearChart('Duke pritur grafik të ri…');}tab('charts');};
  window.loadInsightsTab=id=>{if(id==='charts'){draw();loadChart()}else if(id==='performance'){drawCurve();loadPerformance();loadCalendar()}};
  setInterval(()=>{if(chartVisible())loadChart();if(perfVisible()){loadPerformance();loadCalendar()}},60000);
 }

@@ -10,7 +10,7 @@ function candles(direction=1,count=220){
 }
 test('validates only permitted pairs and timeframes; excludes open candles and rejects gaps/duplicates',()=>{
  assert.deepEqual(validateQuery('BTCUSDT','4h'),{symbol:'BTCUSDT',interval:'4h'});
- assert.throws(()=>validateQuery('BTCUSDT','__proto__'));assert.throws(()=>validateQuery('DOGEUSDT','5m'));
+ assert.throws(()=>validateQuery('BTCUSDT','__proto__'));assert.deepEqual(validateQuery('DOGEUSDT','5m'),{symbol:'DOGEUSDT',interval:'5m'});assert.throws(()=>validateQuery('https://evil.test','5m'));
  const rows=candles(),future=[T,'1219','1222','1218','1220','100',T+step-1,'0',10,'50','0'];
  assert.equal(chartSeries([...rows,future],'5m',T).length,220);
  assert.throws(()=>chartSeries(rows.filter((_,i)=>i!==125),'5m',T));
@@ -59,7 +59,7 @@ test('performance uses closed results only, groups independently and excludes pe
 });
 test('chart service shares bounded cached requests, rate limits and uses only public klines',async()=>{
  let calls=0,now=T;
- const service=createInsights({clock:()=>now,fetcher:async(url,params,ttl)=>{calls++;assert.equal(url,'/fapi/v1/klines');assert.equal(params.limit,220);assert.equal(ttl,60000);return candles()}});
+ const service=createInsights({clock:()=>now,catalog:{requireSymbol:async s=>{if(!['BTCUSDT','ETHUSDT'].includes(s))throw Error('Unknown');}},fetcher:async(url,params,ttl)=>{calls++;assert.equal(url,'/fapi/v1/klines');assert.equal(params.limit,220);assert.equal(ttl,0);return candles()}});
  const [a,b]=await Promise.all([service.chart('BTCUSDT','5m'),service.chart('BTCUSDT','5m')]);assert.equal(a,b);assert.equal(calls,1);
  assert.equal(await service.chart('BTCUSDT','5m'),a);await assert.rejects(service.chart('ETHUSDT','5m'),/5 sekonda/);
  now+=5000;await service.chart('ETHUSDT','5m');assert.equal(calls,2);
