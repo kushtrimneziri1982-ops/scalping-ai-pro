@@ -91,7 +91,33 @@ async function load(){
  }catch(e){status('Nuk u lexua statusi i njoftimeve. Provo Rifresko.')}
  finally{busy=false}
 }
-window.loadPwaSettings=load;
+let movementBusy=false,movementLimit=100;
+async function loadMovement(){
+ const panel=$('movement-radar-panel');
+ if(!panel)return;
+ const show=me?.role==='OWNER'&&!$('notifications')?.hidden;
+ panel.hidden=!show;
+ if(!show||movementBusy||document.hidden)return;
+ movementBusy=true;
+ try{
+  const m=await api('/api/owner/movement-radar','GET',undefined,8000);
+  $('movement-radar-status').textContent=m.status+' · '+m.fresh+'/'+m.catalog+' kuota aktuale · '+m.warmed+' me historik'+(m.coverage?.CRYPTO?' · Crypto '+m.coverage.CRYPTO.fresh+'/'+m.coverage.CRYPTO.catalog:'')+' · '+m.totals+' alarme nga nisja'+(m.error?' · '+m.error:'')+(m.discarded?' · '+m.discarded+' jashtë kufirit të listës':'')+(m.lastAt?' · '+new Date(m.lastAt).toLocaleTimeString('sq-AL'):'');
+  const box=$('movement-radar-events');box.replaceChildren();
+  if(!m.events?.length){const note=document.createElement('p');note.textContent='Nuk ka lëvizje të regjistruara gjatë 10 minutave të fundit.';box.append(note);}
+  for(const event of (m.events||[]).slice(0,movementLimit)){
+   const item=document.createElement('article');item.className='signal';
+   const title=document.createElement('strong');title.textContent=event.label;
+   const info=document.createElement('p');info.textContent=event.detail;
+   const when=document.createElement('small');when.textContent=new Date(event.at).toLocaleString('sq-AL');
+   const chart=document.createElement('button');chart.type='button';chart.textContent='Hap grafikun';chart.onclick=()=>window.openFuturesChart?.(event.symbol);
+   item.append(title,info,when,chart);box.append(item);
+  }
+  const more=$('movement-radar-more');if(more){more.hidden=(m.events?.length||0)<=movementLimit;more.textContent='Shfaq më shumë ('+(m.events?.length||0)+')';more.onclick=()=>{movementLimit+=100;loadMovement();};}
+ }catch(e){$('movement-radar-status').textContent='Radar nuk u lexua: '+e.message}
+ finally{movementBusy=false}
+}
+window.loadPwaSettings=()=>{load();loadMovement();};
+setInterval(loadMovement,10000);
 async function enable(){
  if(busy||!supported())return;
  busy=true;$('push-save').disabled=true;

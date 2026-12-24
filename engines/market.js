@@ -59,6 +59,8 @@ export async function refreshPrices(fetcher=get,clock=Date.now){
  }catch(e){priceFeed={...priceFeed,error:e.message||'Çmimet nuk u morën'}}
  finally{priceBusy=false}
 }
+// Internal read-only snapshot for the separate movement detector; never an account/order feed.
+export const movementQuoteSnapshot=()=>({updatedAt:priceFeed.updatedAt,quotes:priceFeed.quotes});
 export function priceSnapshot(now=Date.now()){
  const cacheFresh=priceFeed.updatedAt!==null&&now-priceFeed.updatedAt<=QUOTE_FRESH_MS;
  // A recent download is not enough: each instrument needs its own recent exchange timestamp.

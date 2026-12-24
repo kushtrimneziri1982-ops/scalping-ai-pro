@@ -102,7 +102,7 @@ export function createPush({dataDir,ownerEmail,contact='mailto:'+ownerEmail,getU
   if(remaining.length>=MAX_DEVICES||remaining.filter(d=>d.email===user.email).length>=MAX_PER_USER)throw Error('Kufiri i pajisjeve është arritur (3 për llogari).');
   const token=id&&/^[a-f0-9]{48}$/.test(id)?id:randomBytes(24).toString('hex');
   const same=existing&&existing.preferences.signals===input.signals&&existing.preferences.news===input.news;
-  const d={id:token,email:user.email,subscription:sub,preferences:{signals:input.signals,news:input.news},enabledAt:same?existing.enabledAt:now,updatedAt:now,seen:same?existing.seen:[],lastAttemptAt:existing?.lastAttemptAt??null,lastAcceptedAt:existing?.lastAcceptedAt??null,lastStatus:existing?.lastStatus??null,lastTestAt:existing?.lastTestAt??null,history:existing?.history??[]};
+  const d={id:token,email:user.email,subscription:sub,preferences:{signals:input.signals,news:input.news},enabledAt:same?existing.enabledAt:now,updatedAt:now,seen:same?existing.seen:[],lastAttemptAt:existing?.lastAttemptAt??null,lastAcceptedAt:existing?.lastAcceptedAt??null,lastStatus:existing?.lastStatus??null,lastTestAt:existing?.lastTestAt??null,lastRadarAt:existing?.lastRadarAt??null,lastRegularAt:existing?.lastRegularAt??existing?.lastAttemptAt??null,history:existing?.history??[]};
   state.devices=[...remaining,d];write();return {id:token,settings:view(user,token)};
  };
  const stillActive=d=>state.devices.includes(d)&&!!getUser(d.email)&&clock()-d.updatedAt<=90*DAY;
@@ -133,7 +133,7 @@ export function createPush({dataDir,ownerEmail,contact='mailto:'+ownerEmail,getU
   const d=state.devices.find(x=>x.id===id&&x.email===user.email);
   if(!d||!stillActive(d))throw Error('Aktivizo njoftimet në këtë pajisje.');
   const now=clock();if(d.lastTestAt&&now-d.lastTestAt<MIN)throw Error('Prit 60 sekonda para provës tjetër.');
-  d.lastTestAt=now;d.lastAttemptAt=now;d.lastStatus='PENDING';
+  d.lastTestAt=now;d.lastRegularAt=now;d.lastAttemptAt=now;d.lastStatus='PENDING';
   const payload={title:'Scalping AI PRO',body:'Njoftim provë. Lidhja push po testohet.',kind:'test',tag:'test-'+now,sentAt:now};reserve(d,payload);write();
   return deliver(d,payload,120);
  }
@@ -146,18 +146,24 @@ export function createPush({dataDir,ownerEmail,contact='mailto:'+ownerEmail,getU
    if(before!==state.devices.length)write();
    const cache=new Map(),jobs=[];
    for(const d of [...state.devices].sort((a,b)=>(a.lastAttemptAt||0)-(b.lastAttemptAt||0))){
-    if(!stillActive(d)||d.lastAttemptAt&&now-d.lastAttemptAt<2*MIN)continue;
-    const user=getUser(d.email);
+    if(!stillActive(d))continue;
+    const user=getUser(d.email),regularAt=d.lastRegularAt??(d.lastRadarAt==null?d.lastAttemptAt:null),radarAt=d.lastRadarAt;
+    const regularReady=!regularAt||now-regularAt>=2*MIN,radarReady=!radarAt||now-radarAt>=30000;
+    if(!regularReady&&!radarReady)continue;
     if(!cache.has(user.email))cache.set(user.email,getEvents(user,now));
     const seen=new Set(d.seen.filter(x=>x.at>=now-2*HOUR).map(x=>x.key));
-    const candidates=(cache.get(user.email)||[]).filter(e=>e.at>=d.enabledAt&&!seen.has(e.key)&&((e.kind==='ops'&&user.role==='OWNER')||(e.kind==='signals'&&d.preferences.signals)||(e.kind==='news'&&d.preferences.news&&allowNews(user))));
-    // Combine signals in a bounded notification; never mention private balance or entry/SL.
-    const kind=candidates.some(e=>e.kind==='ops')?'ops':candidates.some(e=>e.kind==='news')?'news':'signals';
-    const selected=candidates.filter(e=>e.kind===kind).slice(0,kind==='signals'?5:1);
+    const available=(cache.get(user.email)||[]).filter(e=>e.at>=d.enabledAt&&!seen.has(e.key));
+    const radar=radarReady&&user.role==='OWNER'&&d.preferences.signals?available.filter(e=>e.movement===true&&e.kind==='signals'):[];
+    const candidates=regularReady?available.filter(e=>!e.movement&&((e.kind==='ops'&&user.role==='OWNER')||(e.kind==='signals'&&d.preferences.signals)||(e.kind==='news'&&d.preferences.news&&allowNews(user)))):[];
+    // Keep regular notifications independent; alternate queues when both have pending events.
+    const useRadar=radar.length>0&&!candidates.some(e=>e.kind==='ops')&&(!candidates.length||(radarAt||0)<=(regularAt||0));
+    const kind=useRadar?'signals':candidates.some(e=>e.kind==='ops')?'ops':candidates.some(e=>e.kind==='news')?'news':'signals';
+    const selected=useRadar?radar.slice(0,5):candidates.filter(e=>e.kind===kind).slice(0,kind==='signals'?5:1);
     if(!selected.length)continue;
-    const body=kind!=='signals'?selected[0].label:selected.map(e=>e.label).join(' · ')+' · Sinjale eksperimentale';
+    const body=kind!=='signals'?selected[0].label:selected.map(e=>e.label).join(' · ')+(useRadar?' · Lëvizje, jo sinjal':' · Sinjale eksperimentale');
+    if(useRadar){d.lastRegularAt=regularAt??null;d.lastRadarAt=now;}else d.lastRegularAt=now;
     d.lastAttemptAt=now;d.lastStatus='PENDING';d.seen=[...d.seen.filter(x=>x.at>=now-2*HOUR),...selected.map(e=>({key:e.key,at:now}))].slice(-MAX_SEEN);
-    const payload={title:kind==='ops'?'Kontroll V18 · Scalping AI PRO':kind==='news'?'Lajm makro · Scalping AI PRO':'Sinjale · Scalping AI PRO',body,kind,tag:hash(selected.map(e=>e.key).join('|')).slice(0,32),sentAt:now};
+    const payload={title:useRadar?'Radar · Scalping AI PRO':kind==='ops'?'Kontroll V18 · Scalping AI PRO':kind==='news'?'Lajm makro · Scalping AI PRO':'Sinjale · Scalping AI PRO',body,kind,tag:hash(selected.map(e=>e.key).join('|')).slice(0,32),sentAt:now};
     reserve(d,payload,kind==='signals'?selected.map(e=>e.detail||e.label):[]);jobs.push({d,payload,ttl:kind==='signals'?300:900});
     if(jobs.length>=20)break;
    }

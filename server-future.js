@@ -4,7 +4,7 @@ import {pipeline} from 'node:stream/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {randomBytes,scryptSync,timingSafeEqual,createHmac} from 'node:crypto';
-import {scan,snapshot,account,refreshPrices,priceSnapshot,QUOTE_INTERVAL_MS} from './engines/market.js';
+import {scan,snapshot,account,refreshPrices,priceSnapshot,movementQuoteSnapshot,QUOTE_INTERVAL_MS} from './engines/market.js';
 import {news,refreshNews} from './engines/news.js';
 import {RISK_DEFAULTS,validateSettings,validatePreviewInput,readRisk,preview} from './engines/risk.js';
 import {createResearch,INTERVAL as RESEARCH_INTERVAL} from './engines/research.js';
@@ -136,8 +136,9 @@ try{const mod=await import('./engines/demo13.js');demo13=mod.createDemo13({dataD
 
  // v0.9 research views are optional. Missing files never stop existing research.
 let insightsModule=null,insights=null,calendarModule=null,calendar=null;
-let futuresCatalog=null,radarV02=null;
+let futuresCatalog=null,radarV02=null,movementRadar=null,labConfirmationEvents=null;
 try{const m=await import('./engines/futures-catalog.js');futuresCatalog=m.createFuturesCatalog({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Futures catalog unavailable; existing collection continues.')}
+try{if(futuresCatalog){const m=await import('./engines/movement-radar.js');labConfirmationEvents=m.labConfirmationEvents;movementRadar=m.createMovementRadar({catalog:futuresCatalog,quotes:movementQuoteSnapshot,external:process.env.DISABLE_EXTERNAL_DATA!=='true'&&process.env.MOVEMENT_RADAR_ENABLED!=='false'})}}catch{console.error('Movement Radar unavailable; existing collection continues.')}
 try{if(futuresCatalog){const m=await import('./engines/radar-v02/controller.mjs');radarV02=m.createRadarV02({catalog:futuresCatalog,external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}}catch{console.error('Radar unavailable; existing collection continues.')}
 try{insightsModule=await import('./engines/insights.js');insights=insightsModule.createInsights({external:process.env.DISABLE_EXTERNAL_DATA!=='true',catalog:futuresCatalog})}catch{console.error('Insights unavailable; collection continues.')}
 try{calendarModule=await import('./engines/calendar.js');calendar=calendarModule.createCalendar({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Calendar unavailable; collection continues.')}
@@ -155,7 +156,7 @@ const getPushUser=(email)=>{
 const getPushEvents=(user,now)=>{
  const signals=user.role==='OWNER'?db.signals.slice(-500):publicSignals(user.plan);
  const headlines=pushModule.allowNews(user)?[...(news().status==='AVAILABLE'?news().items:[]),...research.view().headlines]:[];
- return [...pushModule.makeEvents(user,signals,headlines,now),...(user.role==='OWNER'?calendar?.reminders(now)||[]:[]),...(user.role==='OWNER'?ops18?.events(now)||[]:[])].sort((a,b)=>a.due-b.due);
+ return [...pushModule.makeEvents(user,signals,headlines,now),...(movementRadar?.getEvents(user,now)||[]),...(labConfirmationEvents?.(user,radarV02?.view(),now)||[]),...(user.role==='OWNER'?calendar?.reminders(now)||[]:[]),...(user.role==='OWNER'?ops18?.events(now)||[]:[])].sort((a,b)=>a.due-b.due);
 };
 let push=null;
 const pushContact=/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(process.env.RAILWAY_PUBLIC_DOMAIN||'')?'https://'+process.env.RAILWAY_PUBLIC_DOMAIN:'mailto:'+ownerEmail;
@@ -183,7 +184,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:15000,maxHea
  try{
  const pathname=new URL(req.url,'http://localhost').pathname;
  if(req.method==='GET'&&staticFiles.has(pathname)){const target=path.join(base,'public',pathname==='/'?'index.html':pathname.slice(1));if(!fs.existsSync(target))return json(res,404,{error:'Skedari mungon'});res.writeHead(200,{'Content-Type':mime[path.extname(target)],'Cache-Control':'no-store',...(pathname==='/sw.js'?{'Service-Worker-Allowed':'/'}:{})});res.end(fs.readFileSync(target));return}
- if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:RELEASE_VERSION,uiVersion:uiVersions.html,uiVersions,releaseMatch,market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,execution:false});
+ if(req.method==='GET'&&pathname==='/health')return json(res,200,{ok:true,version:RELEASE_VERSION,uiVersion:uiVersions.html,uiVersions,releaseMatch,market:snapshot().status,prices:priceSnapshot().status,pricesUpdatedAt:priceSnapshot().updatedAt,movementRadar:movementRadar?.health()??{status:'UNAVAILABLE',execution:false},execution:false});
  if(req.method==='GET'&&pathname==='/health/collector'){
   const result=ops18?await ops18.health():{ok:false,status:'UNKNOWN',execution:false};
   if(!releaseMatch){result.ok=false;result.status='RELEASE_MISMATCH'}return json(res,result.ok?200:503,result);
@@ -372,6 +373,7 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:15000,maxHea
   }).catch(e=>{replayJob={...replayJob,status:replayCancel?'CANCELLED':'ERROR',finishedAt:Date.now(),error:replayCancel?'Testi u anulua':e.message||'Testi dështoi'}});
   return json(res,202,replayJob);
  }
+ if(req.method==='GET'&&pathname==='/api/owner/movement-radar')return movementRadar?json(res,200,movementRadar.snapshot()):json(res,503,{error:'Movement Radar nuk është i disponueshëm.'});
  if(req.method==='GET'&&pathname==='/api/owner/radar-v02')return radarV02?json(res,200,radarV02.view()):json(res,503,{error:'Radar nuk është i disponueshëm.'});
  if(req.method==='GET'&&pathname==='/api/owner/radar-v02/report')return radarV02?json(res,200,radarV02.report()):json(res,503,{error:'Radar nuk është i disponueshëm.'});
  if(req.method==='POST'&&pathname==='/api/owner/radar-v02/start'){
@@ -483,6 +485,7 @@ if(ops18){setTimeout(()=>ops18.tick().catch(()=>{}),1000).unref();setInterval(()
 if(archive17){setTimeout(()=>archive17.tick().catch(()=>{}),15000).unref();setInterval(()=>archive17.tick().catch(()=>{}),60000).unref();}
 if(process.env.DISABLE_EXTERNAL_DATA!=='true'){
  refreshPrices().catch(()=>{});setInterval(()=>refreshPrices().catch(()=>{}),QUOTE_INTERVAL_MS);
+ if(movementRadar){setTimeout(()=>movementRadar.tick().catch(()=>{}),6000).unref();setInterval(()=>movementRadar.tick().catch(()=>{}),5000).unref();}
  cycle().catch(()=>{});refreshNews();
  research.tick().catch(()=>{});setInterval(()=>research.tick().catch(()=>{}),RESEARCH_INTERVAL);
  // No writes to research state or await inside its collection. Low-rate independent V11 timer.

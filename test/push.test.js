@@ -146,3 +146,20 @@ test('FREE cannot read paid signal reasons, including after downgrade',async t=>
  const mapped=makeEvents(free,[{...signal('free',c.now()-15*M),reason:'Hidden'}],[],c.now());
  assert.equal(mapped[0].detail,'BTCUSDT SHORT');
 });
+
+test('movement alerts use owner-only opt-in, exact history and independent fast cadence',async t=>{
+ let events=[];
+ const c=ctx(t,{getEvents:()=>events});
+ const s=c.push.subscribe(owner,null,{subscription:subscription('radar-owner'),signals:true,news:false});
+ c.push.subscribe(basic,null,{subscription:subscription('radar-subscriber'),signals:true,news:false});
+ c.push.subscribe(owner,null,{subscription:subscription('radar-optout'),signals:false,news:true});
+ c.advance(1);
+ const e=(key,label)=>({key,kind:'signals',movement:true,at:c.now(),due:c.now(),label,detail:label+' · Vetëm lëvizje, jo sinjal tregtimi'});
+ events=[e('m:z','ZILUSDT -4.00% / 55s')];await c.push.tick();
+ assert.equal(c.delivered.length,1);assert.equal(c.delivered[0].body.title,'Radar · Scalping AI PRO');assert.match(c.delivered[0].body.body,/ZILUSDT/);
+ assert.match(c.push.view(owner,s.id).history[0].details[0],/jo sinjal tregtimi/);
+ c.advance(.5);events.push(e('m:h','HOMEUSDT +2.00% / 10s'));await c.push.tick();assert.equal(c.delivered.length,2);
+ const restored=createPush(c.options);await restored.tick();assert.equal(c.delivered.length,2);
+ c.advance(.5);events.push({key:'normal:s',kind:'signals',at:c.now(),due:c.now(),label:'BTCUSDT SHORT'});await restored.tick();
+ assert.equal(c.delivered.length,4);assert.ok(c.delivered.slice(2).every(x=>x.body.title==='Sinjale · Scalping AI PRO'));
+});
