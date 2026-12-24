@@ -136,9 +136,10 @@ try{const mod=await import('./engines/demo13.js');demo13=mod.createDemo13({dataD
 
  // v0.9 research views are optional. Missing files never stop existing research.
 let insightsModule=null,insights=null,calendarModule=null,calendar=null;
-let futuresCatalog=null,radarV02=null,movementRadar=null,labConfirmationEvents=null;
+let futuresCatalog=null,radarV02=null,movementRadar=null,labConfirmationEvents=null,quickAnalysis=null;
 try{const m=await import('./engines/futures-catalog.js');futuresCatalog=m.createFuturesCatalog({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Futures catalog unavailable; existing collection continues.')}
 try{if(futuresCatalog){const m=await import('./engines/movement-radar.js');labConfirmationEvents=m.labConfirmationEvents;movementRadar=m.createMovementRadar({catalog:futuresCatalog,quotes:movementQuoteSnapshot,external:process.env.DISABLE_EXTERNAL_DATA!=='true'&&process.env.MOVEMENT_RADAR_ENABLED!=='false'})}}catch{console.error('Movement Radar unavailable; existing collection continues.')}
+try{if(futuresCatalog){const m=await import('./engines/quick-analysis.js');quickAnalysis=m.createQuickAnalysis({catalog:futuresCatalog,external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}}catch{console.error('Quick analysis unavailable; existing collection continues.')}
 try{if(futuresCatalog){const m=await import('./engines/radar-v02/controller.mjs');radarV02=m.createRadarV02({catalog:futuresCatalog,external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}}catch{console.error('Radar unavailable; existing collection continues.')}
 try{insightsModule=await import('./engines/insights.js');insights=insightsModule.createInsights({external:process.env.DISABLE_EXTERNAL_DATA!=='true',catalog:futuresCatalog})}catch{console.error('Insights unavailable; collection continues.')}
 try{calendarModule=await import('./engines/calendar.js');calendar=calendarModule.createCalendar({external:process.env.DISABLE_EXTERNAL_DATA!=='true'})}catch{console.error('Calendar unavailable; collection continues.')}
@@ -168,7 +169,7 @@ function deviceId(req){
  return /^[a-f0-9]{48}$/.test(id||'')&&signatureMatches('push:'+id,sig)?id:null;
 }
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.png':'image/png'};
-const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/insights.js','/radar-v02.js','/replay.js','/lab11.js','/portfolio12.js','/demo13.js','/strategy16.js','/validation17.js','/ops18.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
+const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/quick-analysis.js','/insights.js','/radar-v02.js','/replay.js','/lab11.js','/portfolio12.js','/demo13.js','/strategy16.js','/validation17.js','/ops18.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
 async function sendBackup(res){
  if(!backup18)return json(res,503,{error:'Backup V18 mungon.'});
  let b;
@@ -372,6 +373,21 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:15000,maxHea
    replayResult=result;replayJob={...replayJob,status:'DONE',finishedAt:Date.now()};
   }).catch(e=>{replayJob={...replayJob,status:replayCancel?'CANCELLED':'ERROR',finishedAt:Date.now(),error:replayCancel?'Testi u anulua':e.message||'Testi dështoi'}});
   return json(res,202,replayJob);
+ }
+ if(req.method==='POST'&&pathname==='/api/owner/quick-draft'){
+  if(!executionModule)return json(res,503,{error:'Moduli i projekt-urdhrave mungon'});
+  const x=await body(req),input=validatePreviewInput(x),margin=Number(x.margin),leverage=Number(x.leverage),notional=margin*leverage;
+  if(!Number.isFinite(margin)||margin<1||![1,2,3,5,10].includes(leverage)||!Number.isFinite(notional))return json(res,400,{error:'Marzhi ose leva jashtë kufijve'});
+  if(notional>Number(db.settings.notional)||leverage>Number(db.settings.leverage))return json(res,200,{status:'BLOCKED',execution:false,reason:'Marzhi/levë tejkalon kufijtë aktualë te Tregtimi & rreziku; nuk i ndryshojmë automatikisht.'});
+  let settings;try{settings={...db.settings,...validateSettings({...db.settings,notional,leverage})};}catch(e){return json(res,400,{error:e.message})}
+  if(previewBusy||Date.now()-lastManualPreview<10000)return json(res,429,{error:'Prit 10 sekonda për kontrollin tjetër'});
+  previewBusy=true;lastManualPreview=Date.now();const generation=autoGeneration;
+  try{const result=await preview(input,settings);if(generation!==autoGeneration)return json(res,409,{error:'Konfigurimi ndryshoi; kontrollo përsëri'});return json(res,200,executionModule.buildExecutionDraft(result));}
+  finally{previewBusy=false}
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/quick-analysis'){
+  if(!quickAnalysis)return json(res,503,{error:'Analiza e shpejtë mungon.'});
+  try{const symbol=new URL(req.url,'http://localhost').searchParams.get('symbol');return json(res,200,await quickAnalysis.inspect(symbol));}catch(e){return json(res,400,{error:e.message})}
  }
  if(req.method==='GET'&&pathname==='/api/owner/movement-radar')return movementRadar?json(res,200,movementRadar.snapshot()):json(res,503,{error:'Movement Radar nuk është i disponueshëm.'});
  if(req.method==='GET'&&pathname==='/api/owner/radar-v02')return radarV02?json(res,200,radarV02.view()):json(res,503,{error:'Radar nuk është i disponueshëm.'});

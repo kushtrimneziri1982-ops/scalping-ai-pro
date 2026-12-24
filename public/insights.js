@@ -106,10 +106,20 @@ function populateContracts(preferred){
  else dropdown.value=list[0]?.symbol||'';
  get('chart-catalog-status').textContent=(catalog?.symbols.length||0)+' kontrata aktive USD-M USDT · '+list.length+' rezultate · '+date(catalog?.fetchedAt);
 }
+function applyChartTarget(){
+ if(!targetSymbol)return true;
+ const symbol=targetSymbol;get('chart-search').value='';
+ if(!catalog?.symbols?.some(s=>s.symbol===symbol)){
+  populateContracts();get('chart-symbol').value='';
+  clearChart(symbol+' nuk është në katalogun aktual. Mund të kërkosh manualisht.');
+  return false;
+ }
+ populateContracts(symbol);targetSymbol=null;return true;
+}
 async function loadCatalog(){
- if(catalog&&Date.now()-catalog.fetchedAt<300000){if(targetSymbol){get('chart-search').value='';populateContracts(targetSymbol);targetSymbol=null;}return true;}
+ if(catalog&&Date.now()-catalog.fetchedAt<300000)return applyChartTarget();
  if(catalogBusy)return catalogBusy;
- catalogBusy=(async()=>{try{catalog=await api('/api/owner/futures-catalog','GET',undefined,16000);if(!Array.isArray(catalog.symbols))throw Error('Katalogu nuk u verifikua');populateContracts(targetSymbol);targetSymbol=null;return true;}catch(e){catalog=null;get('chart-symbol').disabled=true;get('chart-catalog-status').textContent=e.message;clearChart(e.message);return false;}finally{catalogBusy=null;}})();
+ catalogBusy=(async()=>{try{catalog=await api('/api/owner/futures-catalog','GET',undefined,16000);if(!Array.isArray(catalog.symbols))throw Error('Katalogu nuk u verifikua');if(targetSymbol)return applyChartTarget();populateContracts();return true;}catch(e){catalog=null;get('chart-symbol').disabled=true;get('chart-catalog-status').textContent=e.message;clearChart(e.message);return false;}finally{catalogBusy=null;}})();
  return catalogBusy;
 }
 async function loadChart(){
@@ -119,8 +129,8 @@ async function loadChart(){
  chartBusy=true;get('chart-refresh').disabled=true;get('chart-status').textContent='Duke ngarkuar…';
  try{
   const x=await api('/api/owner/insights?'+new URLSearchParams({symbol,interval}),'GET',undefined,16000);
-  if(get('chart-symbol').value===symbol&&get('chart-interval').value===interval)renderChart(x);
- }catch(e){if(get('chart-symbol').value===symbol&&get('chart-interval').value===interval){clearChart(e.message);if(/5 sekonda|grafik tjetër/i.test(e.message))setTimeout(loadChart,5100);}}
+  if(!targetSymbol&&get('chart-symbol').value===symbol&&get('chart-interval').value===interval&&x.symbol===symbol)renderChart(x);
+ }catch(e){if(!targetSymbol&&get('chart-symbol').value===symbol&&get('chart-interval').value===interval){clearChart(e.message);if(/5 sekonda|grafik tjetër/i.test(e.message))setTimeout(loadChart,5100);}}
  finally{chartBusy=false;get('chart-refresh').disabled=false;if(targetSymbol||get('chart-symbol').value!==symbol||get('chart-interval').value!==interval)setTimeout(loadChart,5100)}
 }
 function stats(m){return statsGrid([['Sinjale',String(m.total)],['Mbyllur',String(m.closed)],['PENDING',String(m.pending)],['Përjashtuar',String(m.excluded)],['Fitore %',p(m.winRate,1)],['PNL neto USDT',p(m.net,4)],['Profit factor',p(m.profitFactor,2)],['PNL mesatar',p(m.avgNet,4)]])}
@@ -157,9 +167,10 @@ async function loadCalendar(){
 }
 if(get('candle-chart')){
  const canvas=get('candle-chart');
- for(const id of ['chart-symbol','chart-interval'])get(id).onchange=()=>{clearChart('Duke pritur grafik të ri…');loadChart()};
+ for(const id of ['chart-symbol','chart-interval'])get(id).onchange=()=>{targetSymbol=null;clearChart('Duke pritur grafik të ri…');loadChart()};
  get('chart-refresh').onclick=loadChart;
- get('chart-search').oninput=()=>{if(catalog){const previous=get('chart-symbol').value;populateContracts();if(previous!==get('chart-symbol').value){clearChart('Zgjidh çiftin dhe kliko Rifresko.');}}};
+ if(get('chart-quick'))get('chart-quick').onclick=()=>{const symbol=get('chart-symbol').value;if(symbol&&!targetSymbol)window.openQuickAnalysis?.(symbol);};
+ get('chart-search').oninput=()=>{targetSymbol=null;if(catalog){const previous=get('chart-symbol').value;populateContracts();if(previous!==get('chart-symbol').value){clearChart('Zgjidh çiftin dhe kliko Rifresko.');}}};
  get('chart-zoom').onchange=()=>{syncPan(true);selected=null;draw()};
  get('chart-pan').oninput=()=>{selected=null;draw()};
  canvas.addEventListener('pointermove',e=>{if(!chart||e.pointerType==='touch')return;const w=canvas.getBoundingClientRect().width,right=w-Math.min(88,Math.max(66,w*.19));selected=Math.floor((e.clientX-canvas.getBoundingClientRect().left-10)/(right-10)*visibleCandles().length);draw()});
@@ -168,7 +179,7 @@ if(get('candle-chart')){
  canvas.addEventListener('keydown',e=>{if(!chart||!['ArrowLeft','ArrowRight'].includes(e.key))return;e.preventDefault();selected=Math.max(0,Math.min(visibleCandles().length-1,(selected??visibleCandles().length-1)+(e.key==='ArrowLeft'?-1:1)));draw()});
  get('performance-refresh').onclick=loadPerformance;get('calendar-refresh').onclick=loadCalendar;
  if('ResizeObserver'in window){const r=new ResizeObserver(()=>{draw();drawCurve()});r.observe(canvas);r.observe(get('performance-curve'))}
- window.openFuturesChart=symbol=>{targetSymbol=symbol;get('chart-search').value='';if(catalog?.symbols.some(s=>s.symbol===symbol)){populateContracts(symbol);targetSymbol=null;clearChart('Duke pritur grafik të ri…');}tab('charts');};
+ window.openFuturesChart=symbol=>{if(me?.role!=='OWNER'||!/^[A-Z0-9_]{2,34}$/.test(symbol||''))return;targetSymbol=symbol;get('chart-search').value='';clearChart('Duke ngarkuar '+symbol+'…');tab('charts');};
  window.loadInsightsTab=id=>{if(id==='charts'){draw();loadChart()}else if(id==='performance'){drawCurve();loadPerformance();loadCalendar()}};
  setInterval(()=>{if(chartVisible())loadChart();if(perfVisible()){loadPerformance();loadCalendar()}},60000);
 }

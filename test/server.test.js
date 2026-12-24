@@ -25,7 +25,7 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/dashboard')).status,401);
  assert.equal((await request('/api/push')).status,401);
  assert.equal((await request('/api/owner/insights?symbol=BTCUSDT&interval=5m')).status,401);
- assert.equal((await request('/api/owner/radar-v02')).status,401);assert.equal((await request('/api/owner/movement-radar')).status,401);assert.equal((await request('/api/owner/futures-catalog')).status,401);
+ assert.equal((await request('/api/owner/radar-v02')).status,401);assert.equal((await request('/api/owner/movement-radar')).status,401);assert.equal((await request('/api/owner/quick-analysis?symbol=FRAXUSDT')).status,401);assert.equal((await request('/api/owner/futures-catalog')).status,401);
  assert.equal((await request('/api/owner/performance')).status,401);
  assert.equal((await request('/api/owner/calendar')).status,401);
  assert.equal((await request('/api/owner/replay')).status,401);assert.equal((await request('/api/owner/replay/report')).status,401);assert.equal((await request('/replay.js')).status,200);
@@ -128,6 +128,9 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  assert.equal((await request('/api/owner/insights?symbol=BTCUSDT&interval=5m','GET',null,owner)).status,503);
  assert.equal((await (await request('/api/owner/radar-v02','GET',null,owner)).json()).status,'OFF');
  const movement=await (await request('/api/owner/movement-radar','GET',null,owner)).json();assert.equal(movement.status,'OFF');assert.equal(movement.execution,false);
+ assert.equal((await request('/api/owner/quick-analysis?symbol=FRAXUSDT','GET',null,owner)).status,400);
+ assert.equal((await request('/api/owner/quick-draft','POST',{symbol:'FRAXUSDT',side:'LONG',margin:10,leverage:1,stopLoss:.3,takeProfit:.4},owner)).status,403);
+ const blocked=await (await request('/api/owner/quick-draft','POST',{symbol:'FRAXUSDT',side:'LONG',margin:99999,leverage:10,stopLoss:.3,takeProfit:.4},owner,who.csrf)).json();assert.equal(blocked.status,'BLOCKED');assert.equal(blocked.execution,false);
  assert.equal((await request('/api/owner/radar-v02/start','POST',{duration:300},owner)).status,403);
  assert.equal((await request('/api/owner/radar-v02/start','POST',{duration:300},owner,who.csrf)).status,400);
  assert.equal((await request('/api/owner/futures-catalog','GET',null,owner)).status,503);
@@ -176,7 +179,7 @@ test('owner login, authorization, limits, persistence and no order endpoint',asy
  for(const route of ['/api/owner/replay','/api/owner/replay/report'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
  assert.equal((await request('/api/owner/replay','POST',{days:7},subscriber,sub.csrf)).status,403);
  assert.equal((await request('/api/owner/replay/cancel','POST',{},subscriber,sub.csrf)).status,403);assert.equal(sub.plan,'BASIC');
- for(const route of ['/api/owner/insights?symbol=BTCUSDT&interval=5m','/api/owner/performance','/api/owner/calendar','/api/owner/radar-v02','/api/owner/movement-radar','/api/owner/futures-catalog'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
+ for(const route of ['/api/owner/insights?symbol=BTCUSDT&interval=5m','/api/owner/performance','/api/owner/calendar','/api/owner/radar-v02','/api/owner/quick-analysis?symbol=FRAXUSDT','/api/owner/movement-radar','/api/owner/futures-catalog'])assert.equal((await request(route,'GET',null,subscriber)).status,403);
  const basicPayload={subscription:fakeSubscription('local-test-basic'),signals:true,news:true};assert.equal((await request('/api/push/subscribe','POST',basicPayload,subscriber,sub.csrf)).status,400);
  const basicReg=await request('/api/push/subscribe','POST',{...basicPayload,news:false},subscriber,sub.csrf);assert.equal(basicReg.status,200);assert.equal((await basicReg.json()).newsAllowed,false);
  assert.equal((await request('/api/owner/account','GET',null,subscriber)).status,403);

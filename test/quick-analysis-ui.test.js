@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+const source=readFileSync(new URL('../public/quick-analysis.js',import.meta.url),'utf8'),html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
+test('notification link opens specific coin, renders WAIT and book, drafts manually; no trade dispatch',async()=>{
+ const nodes=new Map(),apiCalls=[],tabs=[],charts=[];
+ const node=(tag,text)=>({tag,textContent:text||'',value:'',disabled:false,children:[],replaceChildren(...a){this.children=a},append(...a){this.children.push(...a)}});
+ for(const m of html.matchAll(/\bid="([^"]+)"/g))nodes.set(m[1],node(m[1]));
+ const g=id=>nodes.get(id),f=Object.fromEntries(['side','margin','leverage','entry','sl','tp'].map(k=>[k,node('input')]));g('qa-draft').elements=f;g('qa-real-submit').disabled=true;
+ const now=Date.now(),payload={symbol:'FRAXUSDT',decision:'WAIT',reason:'Trendi nuk përputhet',score:-7,issues:[],asOf:now,quoteTime:now,market:'BINANCE USD-M',price:.3457,execution:false,frames:{'1m':{rsi:43,adx:25,direction:'DOWN',trend:'DOWN',pattern:'Doji',bos:0,sweep:-1,fvg:0,ema9:.34,ema21:.35}},supportResistance:{support:[{price:.3444,interval:'1m',kind:'Pivot LOW'}],resistance:[{price:.347,interval:'5m',kind:'Pivot HIGH'}]},orderBook:{bid:.3457,ask:.3459,imbalance:.06,spreadPct:.05},flow5:{buyPct:42,deltaUSDT:-46065},flow15:{deltaUSDT:-77000},oi30:{changePct:2.59}};
+ const me={role:'OWNER'},window={openFuturesChart:s=>charts.push(s)};
+ runInNewContext(source,{document:{getElementById:g},window,me,Date,URLSearchParams,fmt:(x,d)=>x.toFixed(d),date:x=>String(x),el:node,statsGrid:x=>x,resultTable:(a,b)=>({a,b}),tab:x=>tabs.push(x),setTimeout:()=>1,api:async(u,m,b)=>{apiCalls.push([u,m,b]);if(u.endsWith('/account'))return {status:'CONNECTED_READ_ONLY',positions:[]};if(u.endsWith('/quick-draft'))return {status:'BLOCKED',execution:false,reason:'Draft only'};return payload;}});
+ await window.openQuickAnalysis('FRAXUSDT');assert.deepEqual(tabs,['quick-analysis']);assert.equal(g('qa-symbol').value,'FRAXUSDT');assert.equal(g('qa-decision').textContent,'WAIT');assert.equal(g('qa-fill').disabled,true);assert.equal(g('qa-real-submit').disabled,true);
+ g('qa-chart').onclick();assert.deepEqual(charts,['FRAXUSDT']);assert.equal(f.entry.value,.3457);
+ f.side.value='SHORT';f.margin.value='100';f.leverage.value='1';f.sl.value='.35';f.tp.value='.34';
+ g('qa-draft').onsubmit({preventDefault(){},target:g('qa-draft')});assert.match(g('qa-draft-result').children[0].textContent,/PROJEKT MANUAL REAL, PA DËRGIM/);
+ await g('qa-preflight').onclick();assert.equal(apiCalls.at(-1)[0],'/api/owner/quick-draft');assert.match(g('qa-preflight-result').children[0].textContent,/BLLOKUAR/);
+ await g('qa-real-check').onclick();assert.match(g('qa-real-status').textContent,/CONNECTED_READ_ONLY/);assert.equal(g('qa-real-submit').disabled,true);
+ const count=apiCalls.length;me.role='SUBSCRIBER';await window.openQuickAnalysis('ZILUSDT');assert.equal(apiCalls.length,count);
+});

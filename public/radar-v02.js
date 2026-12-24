@@ -18,7 +18,7 @@ function render(x){
   card.append(el('p',s.strategy+' · '+n(s.change*100,2)+'% / '+s.w+'s · '+when(s.t)));
   card.append(el('p',c.confirmed?'KONFIRMUAR '+when(c.confirmed):c.opposite?'Drejtim i kundërt':c.closed?'Pa hyrje të konfirmuar':'Pret Early Detection',c.confirmed?'live':'muted'));
   card.append(el('small',Object.entries(c.lanes||{}).map(([k,v])=>k+': '+v).join(' · '),'muted'));
-  const open=el('button','Hap grafikun');open.type='button';open.onclick=()=>window.openFuturesChart?.(s.symbol);card.append(open);list.append(card);
+  const open=el('button','Hap grafikun');open.type='button';open.onclick=()=>window.openFuturesChart?.(s.symbol);const quick=el('button','Analizë e shpejtë');quick.type='button';quick.onclick=()=>window.openQuickAnalysis?.(s.symbol);card.append(quick,open);list.append(card);
  }
  if(!list.children.length)list.append(el('p','Nuk ka ende alarme të regjistruara.','muted'));
  g('radar-focus').replaceChildren(resultTable(['Çifti','Gjendja','Drejtimi','CVD','Imbalance'],(x.focus||[]).map(s=>[s.symbol,s.state,s.side||'—',n(s.delta,3),n(s.imb,3)])));

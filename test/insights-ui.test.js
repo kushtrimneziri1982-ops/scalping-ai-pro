@@ -5,7 +5,7 @@ import {runInNewContext} from 'node:vm';
 const script=readFileSync(new URL('../public/insights.js',import.meta.url),'utf8');
 const html=readFileSync(new URL('../public/index.html',import.meta.url),'utf8');
 test('chart UI uses existing controls, draws, zooms and selects candles using safe text rendering',async()=>{
- const calls=[],elements=new Map(),listeners={};
+ const queries=[],calls=[],elements=new Map(),listeners={};
  const ctx=new Proxy({measureText:t=>({width:t.length*6})},{get:(o,k)=>o[k]??((...a)=>{if(k==='fillText')calls.push(a[0])})});
  const node=id=>({id,hidden:false,textContent:'',value:'',className:'',children:[],replaceChildren(...x){this.children=x},append(...x){this.children.push(...x)},getBoundingClientRect:()=>({width:330,height:300,left:0}),getContext:()=>ctx,addEventListener:(event,fn)=>{listeners[id+':'+event]=fn}});
  for(const m of html.matchAll(/\bid="([^"]+)"/g))elements.set(m[1],node(m[1]));
@@ -13,8 +13,8 @@ test('chart UI uses existing controls, draws, zooms and selects candles using sa
  g('chart-symbol').value='BTCUSDT';g('chart-interval').value='5m';g('chart-zoom').value='80';g('chart-pan').value='140';g('performance').hidden=true;
  const now=Date.now(),candles=Array.from({length:219},(_,i)=>({t:now-(219-i)*300000,o:45800+i,h:45802+i,l:45798+i,c:45801+i,v:100}));
  const result={symbol:'BTCUSDT',interval:'5m',fetchedAt:now,candles,technical:{trend:'UP',adx:30,atrPct:.1,volatility:'NORMAL',pattern:'Doji',bos:1,sweep:0,fvg:0,zones:[{kind:'HIGH',price:45900,low:45899,high:45901,touches:2}]},context:{status:'AVAILABLE',at:now},filter:{status:'NO_FRESH_SIGNAL',checks:[]}};
- const window={};
- const scope={document:{hidden:false,getElementById:g},window,devicePixelRatio:1,Date,URLSearchParams,me:{role:'OWNER'},fmt:v=>v==null?'—':String(v),date:v=>v?String(v):'—',el:(tag,text,cls)=>({tag,textContent:text,className:cls,children:[],append(...x){this.children.push(...x)}}),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),api:async url=>{if(url==='/api/owner/futures-catalog')return {fetchedAt:now,symbols:[{symbol:'BTCUSDT',category:'CRYPTO'},{symbol:'AGTUSDT',category:'CRYPTO'}]};assert.ok(url.startsWith('/api/owner/insights?'));const symbol=new URLSearchParams(url.split('?')[1]).get('symbol');return symbol==='AGTUSDT'?{...result,symbol,candles:candles.map(c=>({...c,o:.0007359,h:.0008,l:.0007,c:.0007359})),technical:null}:result},setInterval:()=>0,setTimeout:()=>0};
+ const quick=[],window={openQuickAnalysis:s=>quick.push(s)};
+ const scope={document:{hidden:false,getElementById:g},window,devicePixelRatio:1,Date,URLSearchParams,me:{role:'OWNER'},fmt:v=>v==null?'—':String(v),date:v=>v?String(v):'—',el:(tag,text,cls)=>({tag,textContent:text,className:cls,children:[],append(...x){this.children.push(...x)}}),statsGrid:x=>({grid:x}),resultTable:(h,r)=>({headers:h,rows:r}),tab:id=>window.loadInsightsTab(id),api:async url=>{queries.push(url);if(url==='/api/owner/futures-catalog')return {fetchedAt:now,symbols:[{symbol:'BTCUSDT',category:'CRYPTO'},{symbol:'AGTUSDT',category:'CRYPTO'}]};assert.ok(url.startsWith('/api/owner/insights?'));const symbol=new URLSearchParams(url.split('?')[1]).get('symbol');return symbol==='AGTUSDT'?{...result,symbol,candles:candles.map(c=>({...c,o:.0007359,h:.0008,l:.0007,c:.0007359})),technical:null}:result},setInterval:()=>0,setTimeout:()=>0};
  runInNewContext(script,scope);
  window.loadInsightsTab('charts');await new Promise(resolve=>setImmediate(resolve));
  assert.equal(g('chart-status').textContent,'QIRINJ TË MBYLLUR');
@@ -26,4 +26,7 @@ test('chart UI uses existing controls, draws, zooms and selects candles using sa
  g('chart-pan').value=40;g('chart-pan').oninput();assert.match(g('chart-detail').textContent,/45839/);
  g('chart-search').value='AGT';g('chart-search').oninput();assert.equal(g('chart-symbol').value,'AGTUSDT');assert.equal(g('chart-symbol').children.length,1);
  await g('chart-refresh').onclick();assert.equal(g('chart-status').textContent,'HISTORI E KUFIZUAR');assert.match(g('chart-price').textContent,/0\.0007359/);
+ window.openFuturesChart('BTCUSDT');await new Promise(resolve=>setImmediate(resolve));assert.equal(g('chart-symbol').value,'BTCUSDT');assert.equal(g('chart-search').value,'');assert.match(queries.at(-1),/symbol=BTCUSDT/);g('chart-quick').onclick();assert.deepEqual(quick,['BTCUSDT']);
+ const count=queries.length;window.openFuturesChart('MISSINGUSDT');await new Promise(resolve=>setImmediate(resolve));assert.equal(queries.length,count);assert.match(g('chart-time').textContent,/MISSINGUSDT/);
+ g('chart-search').value='AGT';g('chart-search').oninput();await g('chart-refresh').onclick();assert.match(queries.at(-1),/symbol=AGTUSDT/);
 });

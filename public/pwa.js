@@ -54,6 +54,15 @@ function renderHistory(history){
   const time=document.createElement('small');time.textContent=new Date(h.sentAt).toLocaleString('sq-AL')+' · '+(labels[h.status]||'Status i panjohur');
   item.append(title,body,time);
   if(Array.isArray(h.details))for(const d of h.details){const p=document.createElement('p');p.textContent=d;item.append(p);}
+  if(me?.role==='OWNER'&&h.kind==='signals'){
+   const symbols=new Set((String(h.body||'')+' '+(h.details||[]).join(' ')).match(/\b[A-Z0-9_]{2,30}USDT(?:_[0-9]{6})?\b/g)||[]);
+   const chosen=[...symbols].slice(0,5);
+   if(chosen.length===1){const open=()=>window.openFuturesChart?.(chosen[0]);title.onclick=open;body.onclick=open;title.style.cursor='pointer';body.style.cursor='pointer';}
+   for(const symbol of chosen){
+    const chart=document.createElement('button');chart.type='button';chart.textContent='Grafiku '+symbol;chart.onclick=e=>{e?.stopPropagation();window.openFuturesChart?.(symbol);};
+    const b=document.createElement('button');b.type='button';b.textContent='Analizo '+symbol;b.onclick=e=>{e?.stopPropagation();window.openQuickAnalysis?.(symbol);};item.append(chart,b);
+   }
+  }
   if(openedTag===h.tag){item.style.outline='2px solid #38bdf8';item.setAttribute('aria-label','Njoftimi i hapur');selected=item;}
   container.append(item);
  }
@@ -109,8 +118,9 @@ async function loadMovement(){
    const title=document.createElement('strong');title.textContent=event.label;
    const info=document.createElement('p');info.textContent=event.detail;
    const when=document.createElement('small');when.textContent=new Date(event.at).toLocaleString('sq-AL');
-   const chart=document.createElement('button');chart.type='button';chart.textContent='Hap grafikun';chart.onclick=()=>window.openFuturesChart?.(event.symbol);
-   item.append(title,info,when,chart);box.append(item);
+   const chart=document.createElement('button');chart.type='button';chart.textContent='Hap grafikun';chart.onclick=()=>window.openFuturesChart?.(event.symbol);title.onclick=chart.onclick;info.onclick=chart.onclick;title.style.cursor='pointer';info.style.cursor='pointer';
+   const quick=document.createElement('button');quick.type='button';quick.className='primary';quick.textContent='Analizë e shpejtë';quick.onclick=()=>window.openQuickAnalysis?.(event.symbol);
+   item.append(title,info,when,quick,chart);box.append(item);
   }
   const more=$('movement-radar-more');if(more){more.hidden=(m.events?.length||0)<=movementLimit;more.textContent='Shfaq më shumë ('+(m.events?.length||0)+')';more.onclick=()=>{movementLimit+=100;loadMovement();};}
  }catch(e){$('movement-radar-status').textContent='Radar nuk u lexua: '+e.message}
