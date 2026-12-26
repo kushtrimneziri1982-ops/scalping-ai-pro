@@ -20,6 +20,7 @@ function tab(id){
  if(id==='validation17'&&me.role==='OWNER'&&typeof window.loadValidation17==='function')window.loadValidation17();
  if(id==='strategy16'&&me.role==='OWNER'&&typeof window.loadStrategy16==='function')window.loadStrategy16();
  if(id==='demo13'&&me.role==='OWNER'&&typeof window.loadDemo13==='function')window.loadDemo13();
+ if(id==='gemini-demo'&&me.role==='OWNER'&&typeof window.loadGeminiDemo==='function')window.loadGeminiDemo();
  if(['portfolio12','quality12'].includes(id)&&me.role==='OWNER'&&typeof window.loadV12Tab==='function')window.loadV12Tab(id);
  if(['lab11','execution'].includes(id)&&me.role==='OWNER'&&typeof window.loadLab11Tab==='function')window.loadLab11Tab(id);
  if(id==='radar-v02'&&me.role==='OWNER'&&typeof window.loadRadarV02==='function')window.loadRadarV02();

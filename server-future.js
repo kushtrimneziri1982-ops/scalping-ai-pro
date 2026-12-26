@@ -131,6 +131,9 @@ try{const mod=await import('./engines/archive17.js');archive17=mod.createArchive
 // Optional signed DEMO-only transport, never awaited by market or research.
 let demo13=null;
 try{const mod=await import('./engines/demo13.js');demo13=mod.createDemo13({dataDir,source:snapshot,env:mainStateError?{...process.env,DEMO_TRADING_ENABLED:'false'}:process.env})}catch{console.error('Demo V17 unavailable; collection continues.')}
+// Isolated no-fill preflight for Gemini altcoins; default OFF; no trading transport.
+let geminiDemo=null;
+try{const mod=await import('./engines/gemini-demo.js');geminiDemo=mod.createGeminiDemo({env:mainStateError?{...process.env,GEMINI_DEMO_ENABLED:'false'}:process.env})}catch{console.error('Gemini Demo preflight unavailable; existing collection continues.')}
 
 
 
@@ -169,7 +172,7 @@ function deviceId(req){
  return /^[a-f0-9]{48}$/.test(id||'')&&signatureMatches('push:'+id,sig)?id:null;
 }
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.webmanifest':'application/manifest+json; charset=utf-8','.png':'image/png'};
-const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/quick-analysis.js','/insights.js','/radar-v02.js','/replay.js','/lab11.js','/portfolio12.js','/demo13.js','/strategy16.js','/validation17.js','/ops18.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
+const staticFiles=new Set(['/','/style.css','/app.js','/pwa.js','/quick-analysis.js','/insights.js','/radar-v02.js','/replay.js','/lab11.js','/portfolio12.js','/demo13.js','/gemini-demo.js','/strategy16.js','/validation17.js','/ops18.js','/sw.js','/manifest.webmanifest','/icon-192.png','/icon-512.png','/icon-maskable.png','/badge-96.png']);
 async function sendBackup(res){
  if(!backup18)return json(res,503,{error:'Backup V18 mungon.'});
  let b;
@@ -283,6 +286,17 @@ const server=http.createServer({requestTimeout:30000,headersTimeout:15000,maxHea
   try{
    const result=a==='preset'?strategy16.add(x):a==='templates'?strategy16.addTemplates():a==='remove'?strategy16.remove(x.id):a==='run'?strategy16.run(x):a==='cancel'?strategy16.cancelRun():a==='forward-start'?strategy16.startForward(x.ids,x):strategy16.stopForward();
    return json(res,a==='run'?202:200,result);
+  }catch(e){return json(res,400,{error:e.message})}
+ }
+ if(req.method==='GET'&&pathname==='/api/owner/gemini-demo'){
+  if(!geminiDemo)return json(res,503,{error:'Gemini Demo mungon'});return json(res,200,geminiDemo.view());
+ }
+ if(req.method==='POST'&&['scan','test'].some(a=>pathname==='/api/owner/gemini-demo/'+a)){
+  if(!geminiDemo)return json(res,503,{error:'Gemini Demo mungon'});
+  const x=await body(req);try{
+   const existing=demo13?.view();if(!existing||existing.active||existing.arm||existing.busy)throw Error('Demo V18 duhet i çarmatosur dhe pa rast aktiv');
+   const r=pathname.endsWith('/scan')?await geminiDemo.scan(x.symbol):await geminiDemo.test(x.symbol,{notional:Number(x.notional),confirm:x.confirm});
+   return json(res,200,r);
   }catch(e){return json(res,400,{error:e.message})}
  }
  if(req.method==='GET'&&pathname==='/api/owner/demo13'){
